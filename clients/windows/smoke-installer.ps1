@@ -66,6 +66,12 @@ function Uninstall-AndCheck {
     Write-Output 'Uninstaller removed the service, executable and registry entry.'
 }
 
+function Read-LocalState {
+    $bytes = [IO.File]::ReadAllBytes($stateFile)
+    $clear = [Security.Cryptography.ProtectedData]::Unprotect($bytes, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)
+    [Text.Encoding]::UTF8.GetString($clear) | ConvertFrom-Json
+}
+
 try {
     Install-AndCheck $installer $artifact.version
     Install-AndCheck $installer $artifact.version
@@ -76,11 +82,20 @@ try {
         $service.Stop()
         $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(20))
     } finally { $service.Dispose() }
-    $baselineState = (Get-FileHash -LiteralPath $stateFile -Algorithm SHA256).Hash
+    Add-Type -AssemblyName System.Security
+    $baselineState = Read-LocalState
+    if ($baselineState.device_token) { throw 'The runner must remain unenrolled.' }
+    $baselineState.child_name = 'Windows upgrade fixture'
+    $baselineState.policy.daily_limit_minutes = 47
+    $clear = [Text.Encoding]::UTF8.GetBytes(($baselineState | ConvertTo-Json -Depth 25 -Compress))
+    $encrypted = [Security.Cryptography.ProtectedData]::Protect($clear, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)
+    [IO.File]::WriteAllBytes($stateFile, $encrypted)
     Install-AndCheck $installer $artifact.version
-    if ((Get-FileHash -LiteralPath $stateFile -Algorithm SHA256).Hash -ne $baselineState) {
-        throw 'The update changed the encrypted state file created by the previous version.'
+    $upgradedState = Read-LocalState
+    if ($upgradedState.child_name -ne 'Windows upgrade fixture' -or $upgradedState.policy.daily_limit_minutes -ne 47 -or $upgradedState.device_token) {
+        throw 'The update did not preserve configuration from the previous version.'
     }
+    Write-Output 'The update preserved encrypted local configuration from the previous version.'
 } finally {
     Uninstall-AndCheck
 }
