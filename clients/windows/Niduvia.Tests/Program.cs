@@ -144,6 +144,17 @@ finally
 }
 var stateCleaned=false;var cleanupResult=Niduvia.Agent.Program.RunCleanup(()=>{},()=>throw new IOException("test hosts failure"),()=>stateCleaned=true,_=>{});
 Check(cleanupResult==1&&stateCleaned,"Cleanup reports failure but still removes device state independently");
+var sampleNow=DateTimeOffset.UtcNow;
+var fullDiskState=new AgentState{DeviceToken="test-token",ChildSid="child-A",AccountEligible=true,Policy=new Policy{DailyLimitMinutes=1,BedtimeStart="00:00",BedtimeEnd="00:00"}};
+fullDiskState.DailyUsage[PolicyEngine.Day(fullDiskState.Policy,sampleNow)]=59;
+using(var fullDiskClient=new HttpClient(new TestHandler((_,_)=>throw new InvalidOperationException("Not used"))))
+using(var fullDiskService=new ProtectionService(fullDiskState,fullDiskClient,_=>throw new IOException("Disk full")))
+{
+    var sample=JsonSerializer.SerializeToElement(fullDiskService.RecordSample("child-A","chrome.exe",5,1,sampleNow),JsonDefaults.Options);
+    Check(sample.GetProperty("blocked").GetBoolean()&&sample.GetProperty("last_error").GetString()!.Contains("guardar"),"Storage failure still returns the lock decision and a visible error");
+    var staleSampleDenied=false;try{fullDiskService.RecordSample("old-child","chrome.exe",5,1,sampleNow);}catch(UnauthorizedAccessException){staleSampleDenied=true;}
+    Check(staleSampleDenied,"A sample from a prior enrollment cannot count against the new child");
+}
 var durableOld=new AgentState{DeviceId="old"};using(var failedStoreClient=new HttpClient(new TestHandler((_,_)=>throw new InvalidOperationException("Not used"))))
 using(var failedStoreService=new ProtectionService(durableOld,failedStoreClient,_=>throw new IOException("Disk full")))
 {

@@ -118,21 +118,8 @@ internal sealed class ProtectionService:ServiceBase
                         var now=DateTimeOffset.UtcNow;
                         var app=body.GetProperty("app_name").GetString()??"";
                         var seconds=Math.Clamp(body.GetProperty("seconds").GetInt32(),0,10);
-                        var idle=body.GetProperty("idle_seconds").GetInt32();
-                        lock(gate)
-                        {
-                            sessionLastSeen[client.SessionId]=now;
-                            if(body.TryGetProperty("lock_succeeded",out var lockResult)&&lockResult.ValueKind is JsonValueKind.True or JsonValueKind.False)state.LockFailed=!lockResult.GetBoolean();
-                            if(!state.Revoked && state.AccountEligible && !string.IsNullOrEmpty(state.DeviceToken) && app!="" && !IsUnmeteredApp(app))
-                            {
-                                // Count unlocked foreground use, including video/reading without keyboard input.
-                                // Lock screen and unrelated Windows accounts never contribute.
-                                var decision=PolicyEngine.Evaluate(state.Policy,now,state.Used(now),state.EffectiveBonus(now),app,state.AppUsed(app,now));
-                                if(!decision.Block && seconds>0)state.AddUsage(app,seconds,now);
-                                if(now-lastSave>TimeSpan.FromSeconds(4))Save();
-                            }
-                            response=Status();
-                        }
+                        bool? lockSucceeded=body.TryGetProperty("lock_succeeded",out var lockResult)&&lockResult.ValueKind is JsonValueKind.True or JsonValueKind.False?lockResult.GetBoolean():null;
+                        response=RecordSample(sid,app,seconds,client.SessionId,now,lockSucceeded);
                     }
                     else if(action=="request")
                     {
@@ -158,6 +145,24 @@ internal sealed class ProtectionService:ServiceBase
         var decision=active&&state.AccountEligible?PolicyEngine.Evaluate(state.Policy,now,state.Used(now),state.EffectiveBonus(now)):new Decision(false,"");
         if(!decision.Block)state.LockFailed=false;
         return new {enrolled=active,revoked=state.Revoked,child_name=state.ChildName,child_sid=state.ChildSid,policy_version=state.Policy.Version,applied_policy_version=state.AppliedPolicyVersion,last_sync=state.LastSync,last_error=state.UserMessage(),used_seconds=state.Used(now),remaining_seconds=Math.Max(0,(state.Policy.DailyLimitMinutes+state.EffectiveBonus(now))*60-state.Used(now)),blocked=decision.Block,reason=decision.Reason,hosts_active=state.HostsActive,rejected_events=state.RejectedEvents.Count};
+    }
+    internal object RecordSample(string callerSid,string app,int seconds,int sessionId,DateTimeOffset now,bool? lockSucceeded=null)
+    {
+        lock(gate)
+        {
+            // Recheck after acquiring the gate: enrollment may change while a pipe message is in flight.
+            if(callerSid!=state.ChildSid)throw new UnauthorizedAccessException("La sesión ya no corresponde al perfil vinculado.");
+            sessionLastSeen[sessionId]=now;
+            if(lockSucceeded.HasValue)state.LockFailed=!lockSucceeded.Value;
+            if(!state.Revoked&&state.AccountEligible&&state.DeviceToken!=""&&app!=""&&!IsUnmeteredApp(app))
+            {
+                var decision=PolicyEngine.Evaluate(state.Policy,now,state.Used(now),state.EffectiveBonus(now),app,state.AppUsed(app,now));
+                if(!decision.Block&&seconds>0)state.AddUsage(app,Math.Clamp(seconds,0,10),now);
+                // A storage failure must be visible, but cannot suppress a session-lock decision.
+                if(now-lastSave>TimeSpan.FromSeconds(4))try{Save();}catch{}
+            }
+            return Status();
+        }
     }
     private async Task<object> Enroll(JsonElement body,CancellationToken token)
     {
