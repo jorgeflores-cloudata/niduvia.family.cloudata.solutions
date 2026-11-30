@@ -63,7 +63,7 @@ public sealed class AgentState
     public int AppliedPolicyVersion { get; set; }
     public bool ChildSessionActive { get; set; }
     public bool ForegroundHealthy { get; set; }
-    public bool AccountEligible { get; set; }
+    internal bool IsEnrolled => !Revoked && !string.IsNullOrEmpty(DeviceToken) && !string.IsNullOrEmpty(ChildSid);
     public bool LockFailed { get; set; }
     public string UserMessage()=>string.Join(" ",new[]{LastError,StorageError,ProtectionError,HostsWarning,LockFailed?"Windows no confirmó el bloqueo de la sesión infantil.":"",RejectedEvents.Count>0?$"Hay {RejectedEvents.Count} registros que el servidor rechazó. Se conservaron localmente para revisión.":""}.Where(x=>x!="").Distinct());
     public int EffectiveBonus(DateTimeOffset now)=>BonusGrants!=null?BonusGrants.Where(g=>g.ExpiresAt>now).Sum(g=>Math.Max(0,g.Minutes)):ServerDay==PolicyEngine.Day(Policy,now)?BonusMinutes:0;

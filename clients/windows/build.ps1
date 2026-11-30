@@ -14,7 +14,13 @@ $project = [xml](Get-Content -LiteralPath $agentProject -Raw)
 $version = [string]$project.Project.PropertyGroup.Version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid Windows client version.' }
 New-Item -ItemType Directory -Force -Path $publishDir | Out-Null
-& $Dotnet run --project (Join-Path $PSScriptRoot 'Niduvia.Tests\Niduvia.Tests.csproj') -c Release
+$testArguments = @()
+if (Get-Command Get-LocalUser -ErrorAction SilentlyContinue) {
+    $builtInAdministrator = Get-LocalUser | Where-Object { $_.SID.Value -match '-500$' } | Select-Object -First 1
+    if ($builtInAdministrator) { $testArguments = @('--', $builtInAdministrator.SID.Value) }
+}
+if ($env:GITHUB_ACTIONS -eq 'true' -and !$testArguments) { throw 'Cannot identify the runner account for the administrator enrollment test.' }
+& $Dotnet run --project (Join-Path $PSScriptRoot 'Niduvia.Tests\Niduvia.Tests.csproj') -c Release @testArguments
 if ($LASTEXITCODE -ne 0) { throw 'Policy tests failed.' }
 & $Dotnet publish $agentProject -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw 'Windows publish failed.' }

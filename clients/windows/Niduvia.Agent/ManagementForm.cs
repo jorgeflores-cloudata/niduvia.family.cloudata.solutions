@@ -20,8 +20,13 @@ internal sealed class ManagementForm:Form
     private readonly TextBox server=new(){Text="https://family.cloudata.solutions/niduvia",Width=500};
     private readonly TextBox code=new(){Width=260,CharacterCasing=CharacterCasing.Upper,PlaceholderText="Código del panel web",MaxLength=32};
     private readonly CheckBox confirmed=new(){Text="Confirmo que esta es la cuenta Windows de mi hijo o hija.",AutoSize=true,MaximumSize=new Size(500,0)};
+    private readonly Label accountWarning=new(){AutoSize=true,MaximumSize=new Size(500,0),ForeColor=Theme.Muted,Visible=false};
     private readonly Label result=Theme.Label("Comprobando el servicio…");
     private readonly Button pair=Theme.Button("Vincular este equipo");
+    private readonly Button checkUpdates=Theme.Button("Buscar actualizaciones");
+    private readonly Label updateStatus=Theme.Label("");
+    private readonly CancellationTokenSource updateCancellation=new();
+    private AvailableUpdate? availableUpdate;
     private List<UserAccount> users=[];
     public ManagementForm()
     {
@@ -30,9 +35,18 @@ internal sealed class ManagementForm:Form
         Controls.Add(content);
         var brand=Theme.Label("NIDUVIA",26,true);brand.ForeColor=Theme.Primary;content.Controls.Add(brand);content.Controls.Add(Theme.Label($"Cuidado digital para tu familia · versión {Program.Version}"));
         content.Controls.Add(new Label{Height=15});
-        content.Controls.Add(Theme.Label("1. Prepara una cuenta Windows para tu hijo",13,true));
-        content.Controls.Add(new Label{Text="Usa una cuenta estándar, diferente de tu cuenta administradora. Inicia sesión una vez en ella para que aparezca aquí.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted});
-        content.Controls.Add(accounts);content.Controls.Add(confirmed);
+        content.Controls.Add(Theme.Label("1. Elige la cuenta Windows de tu hijo",13,true));
+        content.Controls.Add(new Label{Text="Puedes vincular una cuenta estándar o administradora. Inicia sesión una vez en ella para que aparezca aquí.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted});
+        content.Controls.Add(accounts);content.Controls.Add(accountWarning);content.Controls.Add(confirmed);
+        accounts.SelectedIndexChanged+=(_,_)=>
+        {
+            confirmed.Checked=false;
+            var account=accounts.SelectedItem as UserAccount;
+            accountWarning.Text=account?.IsAdministrator==true
+                ? "Esta cuenta conserva sus permisos de administrador y puede modificar o desinstalar NIDUVIA."
+                : "El tipo de esta cuenta no se pudo identificar. Si tiene permisos de administrador, puede modificar o desinstalar NIDUVIA.";
+            accountWarning.Visible=account!=null&&account.IsAdministrator!=false;
+        };
         content.Controls.Add(Theme.Label("2. Obtén el código en el panel familiar",13,true));
         content.Controls.Add(new Label{Text="En el panel, abre el perfil de tu hijo → Añadir dispositivo → Windows. El código es de un solo uso.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted});
         var portal=Theme.Button("Abrir panel familiar");portal.Click+=(_,_)=>Process.Start(new ProcessStartInfo("https://family.cloudata.solutions/niduvia"){UseShellExecute=true});content.Controls.Add(portal);
@@ -40,9 +54,38 @@ internal sealed class ManagementForm:Form
         content.Controls.Add(Theme.Label("Código de vinculación"));content.Controls.Add(code);content.Controls.Add(pair);
         content.Controls.Add(new Label{Height=8});result.MaximumSize=new Size(500,0);content.Controls.Add(result);
         var actions=new FlowLayoutPanel{Width=510,Height=62};var refresh=Theme.Button("Actualizar cuentas y estado");refresh.Click+=async(_,_)=>{ReloadAccounts();await RefreshStatus();};var disconnect=Theme.Button("Desvincular");disconnect.BackColor=ColorTranslator.FromHtml("#b42318");disconnect.Click+=async(_,_)=>{if(MessageBox.Show(this,"Se retirarán las reglas de este equipo y sus credenciales locales. ¿Desvincular?","NIDUVIA",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;try{await PipeClient.Send(new{action="disconnect"});await RefreshStatus();}catch(Exception e){ShowError(e);}};actions.Controls.Add(refresh);actions.Controls.Add(disconnect);content.Controls.Add(actions);
-        content.Controls.Add(new Label{Text="Niduvia es visible y solo supervisa la cuenta elegida. El filtrado de sitios usa el archivo hosts y no cubre todas las técnicas de evasión. Un administrador de Windows puede modificar o desinstalar los controles.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted,Font=new Font("Segoe UI",9)});
+        content.Controls.Add(new Label{Text="Niduvia es visible y supervisa la cuenta elegida. El filtro web se activa cuando esa es la única cuenta con sesión activa.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted,Font=new Font("Segoe UI",9)});
+        content.Controls.Add(checkUpdates);updateStatus.MaximumSize=new Size(500,0);content.Controls.Add(updateStatus);
+        checkUpdates.Click+=async(_,_)=>await CheckUpdates();
+        FormClosed+=(_,_)=>{updateCancellation.Cancel();updateCancellation.Dispose();};
         pair.Click+=async(_,_)=>await Enroll();
         Load+=async(_,_)=>{ReloadAccounts();await RefreshStatus();};
+    }
+    private async Task CheckUpdates()
+    {
+        if(availableUpdate!=null)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(availableUpdate.DownloadUri.AbsoluteUri){UseShellExecute=true});
+                updateStatus.Text="Descarga abierta en el navegador. Ejecuta el instalador para actualizar NIDUVIA en este equipo.";
+            }
+            catch{updateStatus.ForeColor=ColorTranslator.FromHtml("#b42318");updateStatus.Text="No se pudo abrir el navegador. Inténtalo de nuevo.";}
+            return;
+        }
+        checkUpdates.Enabled=false;updateStatus.ForeColor=Theme.Muted;updateStatus.Text="Buscando actualizaciones…";
+        try
+        {
+            availableUpdate=await UpdateChecker.CheckAsync(Program.Version,updateCancellation.Token);
+            if(IsDisposed)return;
+            if(availableUpdate==null){updateStatus.Text=$"Tienes la versión más reciente disponible ({Program.Version}).";return;}
+            checkUpdates.Text=$"Descargar versión {availableUpdate.Version}";
+            updateStatus.ForeColor=Theme.Ink;
+            updateStatus.Text=$"Hay una actualización disponible{(availableUpdate.IsPrerelease?" de prueba":"")}. Pulsa Descargar para abrir el instalador oficial en tu navegador.";
+        }
+        catch(OperationCanceledException)when(updateCancellation.IsCancellationRequested){}
+        catch{if(!IsDisposed){updateStatus.ForeColor=ColorTranslator.FromHtml("#b42318");updateStatus.Text="No se pudieron consultar las actualizaciones. Revisa tu conexión e inténtalo de nuevo.";}}
+        finally{if(!IsDisposed)checkUpdates.Enabled=true;}
     }
     private void ReloadAccounts()
     {
@@ -72,14 +115,13 @@ internal sealed class ManagementForm:Form
     }
     private async Task Enroll()
     {
-        if(accounts.SelectedIndex<0||!confirmed.Checked){result.Text="Selecciona la cuenta del menor y confirma tu elección.";return;}
-        if(users[accounts.SelectedIndex].IsAdministrator!=false){result.Text="Selecciona una cuenta estándar verificada. No se puede vincular una cuenta administradora.";return;}
+        if(accounts.SelectedItem is not UserAccount account||!confirmed.Checked){result.Text="Selecciona la cuenta del menor y confirma tu elección.";return;}
         if(string.IsNullOrWhiteSpace(code.Text)){result.Text="Introduce el código temporal de tu panel familiar.";return;}
         pair.Enabled=false;result.Text="Vinculando de forma segura…";
         try
         {
             var url=server.Text.Trim().TrimEnd('/');if(!url.EndsWith("/api",StringComparison.Ordinal))url+="/api";
-            await PipeClient.Send(new{action="enroll",api_base=url,code=code.Text.Trim(),child_sid=users[accounts.SelectedIndex].Sid});code.Clear();await RefreshStatus();
+            await PipeClient.Send(new{action="enroll",api_base=url,code=code.Text.Trim(),child_sid=account.Sid});code.Clear();await RefreshStatus();
         }catch(Exception e){ShowError(e);}finally{pair.Enabled=true;}
     }
 }

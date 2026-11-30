@@ -28,9 +28,6 @@ internal sealed class ProtectionService:ServiceBase
     private string hostsRevision="";
     private DateTimeOffset lastHostsAttempt=DateTimeOffset.MinValue;
     private DateTimeOffset lastSave=DateTimeOffset.MinValue;
-    private DateTimeOffset accountCheckedAt=DateTimeOffset.MinValue;
-    private string checkedAccountSid="";
-    private string accountWarning="";
     private bool storageReady=true;
     public ProtectionService():this(new(),new HttpClient{Timeout=TimeSpan.FromSeconds(8)},ProtectedStore.Save){}
     internal ProtectionService(AgentState initial,HttpClient client,Action<AgentState> save)
@@ -38,7 +35,7 @@ internal sealed class ProtectionService:ServiceBase
     internal AgentState Snapshot { get {lock(gate)return state;} }
     internal void ReplaceConfiguration(AgentState next)
     {
-        lock(gate){persist(next);state=next;storageReady=true;lastSave=DateTimeOffset.UtcNow;hostsRevision="";checkedAccountSid="";accountCheckedAt=DateTimeOffset.MinValue;accountWarning="";}
+        lock(gate){persist(next);state=next;storageReady=true;lastSave=DateTimeOffset.UtcNow;hostsRevision="";}
     }
     protected override void OnStart(string[] args)
     {
@@ -141,8 +138,8 @@ internal sealed class ProtectionService:ServiceBase
     }
     private object Status()
     {
-        var now=DateTimeOffset.UtcNow;var active=!state.Revoked&&!string.IsNullOrEmpty(state.DeviceToken);
-        var decision=active&&state.AccountEligible?PolicyEngine.Evaluate(state.Policy,now,state.Used(now),state.EffectiveBonus(now)):new Decision(false,"");
+        var now=DateTimeOffset.UtcNow;var active=state.IsEnrolled;
+        var decision=active?PolicyEngine.Evaluate(state.Policy,now,state.Used(now),state.EffectiveBonus(now)):new Decision(false,"");
         if(!decision.Block)state.LockFailed=false;
         return new {enrolled=active,revoked=state.Revoked,child_name=state.ChildName,child_sid=state.ChildSid,policy_version=state.Policy.Version,applied_policy_version=state.AppliedPolicyVersion,last_sync=state.LastSync,last_error=state.UserMessage(),used_seconds=state.Used(now),remaining_seconds=Math.Max(0,(state.Policy.DailyLimitMinutes+state.EffectiveBonus(now))*60-state.Used(now)),blocked=decision.Block,reason=decision.Reason,hosts_active=state.HostsActive,rejected_events=state.RejectedEvents.Count};
     }
@@ -154,7 +151,7 @@ internal sealed class ProtectionService:ServiceBase
             if(callerSid!=state.ChildSid)throw new UnauthorizedAccessException("La sesión ya no corresponde al perfil vinculado.");
             sessionLastSeen[sessionId]=now;
             if(lockSucceeded.HasValue)state.LockFailed=!lockSucceeded.Value;
-            if(!state.Revoked&&state.AccountEligible&&state.DeviceToken!=""&&app!=""&&!IsUnmeteredApp(app))
+            if(state.IsEnrolled&&app!=""&&!IsUnmeteredApp(app))
             {
                 var decision=PolicyEngine.Evaluate(state.Policy,now,state.Used(now),state.EffectiveBonus(now),app,state.AppUsed(app,now));
                 if(!decision.Block&&seconds>0)state.AddUsage(app,Math.Clamp(seconds,0,10),now);
@@ -164,19 +161,17 @@ internal sealed class ProtectionService:ServiceBase
             return Status();
         }
     }
-    private async Task<object> Enroll(JsonElement body,CancellationToken token)
+    internal async Task<object> Enroll(JsonElement body,CancellationToken token)
     {
         var baseUrl=(body.GetProperty("api_base").GetString()??"").TrimEnd('/');
         if(!Uri.TryCreate(baseUrl,UriKind.Absolute,out var uri)||uri.Scheme!="https"||uri.UserInfo!=""||uri.Query!=""||uri.Fragment!="")throw new InvalidDataException("Utiliza la dirección HTTPS del panel de tu familia.");
         var childSid=body.GetProperty("child_sid").GetString()??"";
-        var sid=new SecurityIdentifier(childSid);if(sid.AccountDomainSid==null)throw new InvalidDataException("Selecciona la cuenta Windows del menor.");
+        var sid=new SecurityIdentifier(childSid);if(!sid.IsAccountSid())throw new InvalidDataException("Selecciona la cuenta Windows del menor.");
         _=sid.Translate(typeof(NTAccount));
-        var adminAccount=Native.IsAdministratorAccount(childSid);
-        if(adminAccount!=false)throw new InvalidDataException(adminAccount==true?"Esta cuenta es administradora. Selecciona una cuenta estándar para el menor.":"No se pudieron verificar los permisos de esa cuenta. Usa una cuenta local estándar de Windows.");
         AgentState previous;lock(gate){previous=state;if(state.PendingEvents.Count>0)throw new InvalidOperationException("Hay actividad pendiente de sincronizar. Conecta el equipo antes de volver a vincularlo.");}
         using var response=await http.PostAsJsonAsync(baseUrl+"/devices/enroll",new{code=body.GetProperty("code").GetString(),platform="windows",name=Environment.MachineName,agent_version=Program.Version,user_sid=childSid},JsonDefaults.Options,token);
         await EnsureSuccess(response,"enroll");using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));var root=json.RootElement;
-        var next=new AgentState{ApiBase=baseUrl,DeviceToken=root.GetProperty("device_token").GetString()!,DeviceId=root.GetProperty("device_id").GetString()!,ChildSid=childSid,ChildName=root.GetProperty("child").GetProperty("name").GetString()??"",Policy=root.GetProperty("policy").Deserialize<Policy>(JsonDefaults.Options)??new(),LastSync=DateTimeOffset.UtcNow,AccountEligible=true};
+        var next=new AgentState{ApiBase=baseUrl,DeviceToken=root.GetProperty("device_token").GetString()!,DeviceId=root.GetProperty("device_id").GetString()!,ChildSid=childSid,ChildName=root.GetProperty("child").GetProperty("name").GetString()??"",Policy=root.GetProperty("policy").Deserialize<Policy>(JsonDefaults.Options)??new(),LastSync=DateTimeOffset.UtcNow};
         lock(gate){if(!ReferenceEquals(state,previous))throw new InvalidOperationException("La vinculación cambió mientras se procesaba. Usa un código nuevo.");ReplaceConfiguration(next);return Status();}
     }
     private async Task<HttpResponseMessage> Send(HttpMethod method,string path,object? body,CancellationToken token,AgentState? owner=null)
@@ -273,24 +268,10 @@ internal sealed class ProtectionService:ServiceBase
     private void ApplyProtection(CancellationToken token)
     {
         AgentState snapshot;lock(gate)snapshot=state;
-        var bound=!snapshot.Revoked&&snapshot.DeviceToken!="";
-        if(bound&&(checkedAccountSid!=snapshot.ChildSid||DateTimeOffset.UtcNow-accountCheckedAt>TimeSpan.FromMinutes(1)))
-        {
-            var isAdministrator=Native.IsAdministratorAccount(snapshot.ChildSid);
-            lock(gate)
-            {
-                if(!ReferenceEquals(snapshot,state))return;
-                if(isAdministrator.HasValue)state.AccountEligible=!isAdministrator.Value;
-                accountWarning=isAdministrator.HasValue?"":"No se pudieron volver a verificar los permisos de la cuenta; se conserva la última comprobación local.";
-                checkedAccountSid=snapshot.ChildSid;accountCheckedAt=DateTimeOffset.UtcNow;
-            }
-        }
-        var active=bound&&snapshot.AccountEligible;
+        var active=snapshot.IsEnrolled;
         var sessions=Native.Sessions().Where(s=>s.Active).ToArray();
         var childSessions=sessions.Where(s=>s.Sid==snapshot.ChildSid).ToArray();
         var errors=new List<string>();
-        if(accountWarning!="")errors.Add(accountWarning);
-        if(bound&&!snapshot.AccountEligible)errors.Add("La cuenta vinculada debe ser una cuenta estándar verificable. No se aplicaron restricciones a una cuenta administradora.");
         if(active)foreach(var session in childSessions)
         {
             token.ThrowIfCancellationRequested();
@@ -315,6 +296,9 @@ internal sealed class ProtectionService:ServiceBase
                     if(!ReferenceEquals(snapshot,state))return;
                     var blocked=state.Policy.BlockedApps.Any(a=>PolicyEngine.AppKey(a)==app)||state.Policy.AppLimits.Any(limit=>PolicyEngine.AppKey(limit.Key)==app&&state.AppUsed(app,DateTimeOffset.UtcNow)>=limit.Value*60L);
                     if(!blocked)continue;
+                    var ownerSid=Native.ProcessOwnerSid(process.Id);
+                    if(ownerSid==null){errors.Add("No se pudo verificar la cuenta de una aplicación restringida.");continue;}
+                    if(ownerSid!=state.ChildSid)continue;
                     try{process.Kill();}
                     catch(Exception e)when(e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException){errors.Add("No se pudo cerrar una aplicación restringida.");continue;}
                     if(!lastBlocked.TryGetValue(app,out var last)||DateTimeOffset.UtcNow-last>TimeSpan.FromSeconds(30))

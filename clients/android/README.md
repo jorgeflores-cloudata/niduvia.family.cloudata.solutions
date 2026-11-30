@@ -1,4 +1,4 @@
-# Niduvia para Android 1.0.1
+# Niduvia para Android 1.0.2
 
 Esta actualización conserva el identificador del piloto y su certificado para actualizar instalaciones 1.0.0. La revisión de funciones, correcciones y pruebas está en [AUDIT-1.0.1.md](AUDIT-1.0.1.md). Incluye contabilidad de uso transaccional, bonos con vencimiento absoluto, prioridad de SOS, manejo de consentimiento y comprobaciones DNS adicionales.
 
@@ -6,7 +6,7 @@ Cliente Android nativo para el perfil infantil. El adulto administra la familia 
 
 ## Instalación del piloto
 
-1. Descarga el APK **Niduvia-1.0.1-android-pilot.apk** del canal oficial de tu familia. Es una compilación de piloto firmada con certificado de desarrollo, distinta de una distribución comercial en Google Play.
+1. Descarga el APK **Niduvia-1.0.2-android-pilot.apk** del canal oficial de tu familia. Es una compilación de piloto firmada con certificado de desarrollo, distinta de una distribución comercial en Google Play.
 2. Instálalo en Android 8 o posterior. Android pedirá permiso para instalar desde el origen elegido.
 3. En el panel web, crea el perfil infantil y elige vincular un dispositivo Android. El código vence y sólo se puede utilizar una vez.
 4. Abre Niduvia, introduce el código y el nombre del teléfono. La dirección predeterminada de API es `https://family.cloudata.solutions/niduvia/api`.
@@ -36,6 +36,10 @@ El dispositivo muestra siempre el estado de cada permiso y la última sincroniza
 - Durante un mismo arranque, los horarios usan la hora del servidor sincronizada con el reloj monotónico del teléfono. Tras reiniciar sin conexión, se utiliza temporalmente la hora local; esta protección no equivale a administrar el dispositivo como propietario empresarial.
 - Android y algunos fabricantes pueden detener servicios, restringir arranque automático o requerir abrir la app después de reiniciar. La visibilidad del dispositivo en el panel depende de su último contacto, no de una promesa de conexión permanente.
 - La compilación y los tests de lógica no sustituyen la validación física de permisos, batería, reinicios, VPN y protección en las versiones y fabricantes previstos para el piloto.
+
+## Actualizar la app instalada
+
+Pulsa **Buscar actualizaciones** dentro de Niduvia. La búsqueda manual consulta únicamente el repositorio oficial, incluye prereleases y ofrece abrir el APK piloto más reciente. Instálalo encima de la versión actual, sin desinstalar, para conservar la vinculación. Android confirma la instalación y comprueba la firma. Consulta [UPDATES-1.0.2.md](UPDATES-1.0.2.md) para el flujo y sus pruebas.
 
 ## Compilar
 

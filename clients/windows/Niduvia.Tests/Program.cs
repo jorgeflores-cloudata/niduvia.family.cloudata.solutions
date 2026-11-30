@@ -145,7 +145,7 @@ finally
 var stateCleaned=false;var cleanupResult=Niduvia.Agent.Program.RunCleanup(()=>{},()=>throw new IOException("test hosts failure"),()=>stateCleaned=true,_=>{});
 Check(cleanupResult==1&&stateCleaned,"Cleanup reports failure but still removes device state independently");
 var sampleNow=DateTimeOffset.UtcNow;
-var fullDiskState=new AgentState{DeviceToken="test-token",ChildSid="child-A",AccountEligible=true,Policy=new Policy{DailyLimitMinutes=1,BedtimeStart="00:00",BedtimeEnd="00:00"}};
+var fullDiskState=new AgentState{DeviceToken="test-token",ChildSid="child-A",Policy=new Policy{DailyLimitMinutes=1,BedtimeStart="00:00",BedtimeEnd="00:00"}};
 fullDiskState.DailyUsage[PolicyEngine.Day(fullDiskState.Policy,sampleNow)]=59;
 using(var fullDiskClient=new HttpClient(new TestHandler((_,_)=>throw new InvalidOperationException("Not used"))))
 using(var fullDiskService=new ProtectionService(fullDiskState,fullDiskClient,_=>throw new IOException("Disk full")))
@@ -154,6 +154,27 @@ using(var fullDiskService=new ProtectionService(fullDiskState,fullDiskClient,_=>
     Check(sample.GetProperty("blocked").GetBoolean()&&sample.GetProperty("last_error").GetString()!.Contains("guardar"),"Storage failure still returns the lock decision and a visible error");
     var staleSampleDenied=false;try{fullDiskService.RecordSample("old-child","chrome.exe",5,1,sampleNow);}catch(UnauthorizedAccessException){staleSampleDenied=true;}
     Check(staleSampleDenied,"A sample from a prior enrollment cannot count against the new child");
+}
+if(args.Length>0)
+{
+    var administratorSid=args[0];
+    Check(Native.IsAdministratorAccount(administratorSid)==true,"Windows identifies the test account as an administrator");
+    var disabledState=JsonSerializer.Serialize(new{device_token="existing",child_sid=administratorSid,account_eligible=false,policy=new Policy{Paused=true}},JsonDefaults.Options);
+    var existing=JsonSerializer.Deserialize<AgentState>(disabledState,JsonDefaults.Options)!;
+    using var enrollmentHttp=new HttpClient(new TestHandler(async(request,token)=>
+    {
+        Check(request.RequestUri!.AbsolutePath=="/niduvia/api/devices/enroll","Administrator enrollment uses the existing device API");
+        using var submitted=JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+        Check(submitted.RootElement.GetProperty("user_sid").GetString()==administratorSid,"The selected administrator SID is sent with enrollment");
+        return new HttpResponseMessage(HttpStatusCode.Created){Content=JsonContent.Create(new{device_token="pilot",device_id="device",child=new{name="Prueba"},policy=new Policy{Paused=true}},options:JsonDefaults.Options)};
+    }));
+    AgentState? saved=null;
+    using var administratorService=new ProtectionService(existing,enrollmentHttp,next=>saved=next);
+    var restored=JsonSerializer.SerializeToElement(administratorService.RecordSample(administratorSid,"notepad.exe",5,1,sampleNow),JsonDefaults.Options);
+    Check(restored.GetProperty("blocked").GetBoolean(),"An existing link applies rules after upgrading from a previously ineligible state");
+    var payload=JsonSerializer.SerializeToElement(new{api_base="https://test.invalid/niduvia/api",code="TEST",child_sid=administratorSid});
+    var result=JsonSerializer.SerializeToElement(await administratorService.Enroll(payload,CancellationToken.None),JsonDefaults.Options);
+    Check(saved?.ChildSid==administratorSid&&result.GetProperty("enrolled").GetBoolean()&&result.GetProperty("blocked").GetBoolean(),"A Windows administrator account enrolls, persists and receives the same policy decision");
 }
 var durableOld=new AgentState{DeviceId="old"};using(var failedStoreClient=new HttpClient(new TestHandler((_,_)=>throw new InvalidOperationException("Not used"))))
 using(var failedStoreService=new ProtectionService(durableOld,failedStoreClient,_=>throw new IOException("Disk full")))
@@ -181,6 +202,8 @@ using(var pendingService=new ProtectionService(pendingState,rejectedClient,_=>{}
     Check(commandsAfterRejectedUpload&&pendingState.Policy.Paused&&pendingState.PendingEvents.Count==1,"An invalid event batch never prevents new parent rules or discards its events");
     Check(honestCapabilities,"Heartbeat never asserts a missing foreground monitor is active");
 }
+await UpdateCheckerTests.Run(Check);
+NativeOwnershipTests.Run(Check);
 Console.WriteLine($"NIDUVIA policy tests: {count} passed.");
 
 sealed class TestHandler(Func<HttpRequestMessage,CancellationToken,Task<HttpResponseMessage>> action):HttpMessageHandler

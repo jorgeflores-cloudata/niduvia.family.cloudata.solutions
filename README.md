@@ -1,4 +1,4 @@
-# NIDUVIA 1.0.2
+# NIDUVIA
 
 Control parental de Cloudata para Windows 11 y Android, administrado desde **https://family.cloudata.solutions/niduvia/**.
 
@@ -9,7 +9,7 @@ Primera versión para un piloto familiar. El producto tiene aplicación, base de
 1. Activa la cuenta del adulto mediante el enlace de configuración inicial generado por el administrador del servidor.
 2. Crea un perfil por hijo o hija y configura tiempo diario, descanso, aplicaciones y navegación.
 3. Abre **Instalar Niduvia**, descarga el instalador correspondiente y genera un código de vinculación.
-4. Instala el aplicativo en el equipo del menor. En Windows, elige expresamente su cuenta estándar; en Android, completa el asistente de permisos.
+4. Instala el aplicativo en el equipo del menor. En Windows, elige expresamente su cuenta estándar o administradora. En Android, completa el asistente de permisos.
 5. Comprueba en **Dispositivos** la conexión, los permisos y la versión de reglas aplicada.
 
 Los códigos son de un solo uso y caducan a los diez minutos. La contraseña del adulto no se introduce en el aplicativo del menor.
@@ -18,8 +18,10 @@ Los códigos son de un solo uso y caducan a los diez minutos. La contraseña del
 
 Los archivos y sus SHA-256 se publican en [GitHub Releases](https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases) y en el panel autenticado.
 
-- **Windows 11 x64:** `Niduvia-Setup-1.0.2-win-x64.exe`. Instalador autónomo, sin firma Authenticode. Incluye la corrección del error 1639 al registrar el servicio.
-- **Android 8 o posterior:** `Niduvia-1.0.1-android-pilot.apk`. APK firmado para el piloto con certificado de desarrollo e identificador `com.cloudata.niduvia.debug`.
+- **Windows 11 x64:** `Niduvia-Setup-1.0.3-win-x64.exe`. Instalador autónomo, sin firma Authenticode. Admite cuentas administradoras y reconoce una instalación existente.
+- **Android 8 o posterior:** `Niduvia-1.0.2-android-pilot.apk`. APK firmado para el piloto con certificado de desarrollo e identificador `com.cloudata.niduvia.debug`.
+
+Desde la aplicación, pulsa **Buscar actualizaciones** para abrir la descarga oficial de una versión más reciente. Ejecuta el instalador o APK sobre la instalación existente y acepta **Actualizar**. El vínculo y la configuración local se conservan.
 
 La versión Android de distribución (`com.cloudata.niduvia`) necesita una clave de firma definitiva y revisión para las tiendas. No se debe instalar un APK unsigned. No se han validado todavía los controles en dispositivos físicos de todas las versiones y fabricantes.
 

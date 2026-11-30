@@ -9,7 +9,7 @@ La revisión compara el contrato de API con el cliente, sus estados locales y la
 | Instalación y arranque SCM | El instalador utiliza las funciones nativas de Windows para registrar el servicio, sin el escapado de `sc.exe` que produjo el error 1639. | A cargo del smoke test en una VM Windows de CI. |
 | Parada y apagado | Se cancela el trabajo, se espera a tareas de sincronización/canal y se retiran reglas propias. Una preparación DNS cancelada no puede escribir hosts después. | Prueba de cancelación antes y durante preparación de reglas; queda la prueba de apagado físico. |
 | Desinstalación | Cierre UI, limpieza hosts y borrado de estado son pasos independientes. Los fallos devuelven código distinto de cero; el cierre de procesos espera su terminación. | Prueba de fallo de limpieza hosts con borrado de estado independiente; smoke test de desinstalación en CI. |
-| Cuenta infantil | No se preselecciona una cuenta. Se consulta pertenencia a grupos de Windows y se rechazan cuentas administradoras o no verificables en la vinculación. El botón de actualización recarga cuentas y estado. | Revisión de llamadas NetUserGetLocalGroups; validación con dos cuentas reales pendiente. |
+| Cuenta infantil | El asistente permite elegir una cuenta estándar o administradora por SID. Se informa si la cuenta conserva privilegios administrativos. El botón de actualización recarga cuentas y estado. | Prueba de vinculación y una política de pausa con el SID de una cuenta administradora de Windows; validación interactiva en equipos familiares pendiente. |
 | Sesión y acompañante | Se vincula por SID. El servicio inicia el acompañante con el token de esa sesión y vigila sus reportes. Los fallos no se anuncian como monitor activo. | Revisión WTS/CreateProcessAsUser y prueba del heartbeat sin monitor. Prueba multiusuario real pendiente. |
 | Políticas y HTTP | Un timeout no termina la sincronización. Una respuesta iniciada con credenciales anteriores no puede sobrescribir otra vinculación. Un lote de eventos fallido no impide recibir reglas nuevas. | Pruebas con HttpClient y respuestas retrasadas, timeouts y rechazo HTTP 422. |
 | Conteo diario | Se contabiliza primer plano desbloqueado, incluyendo lectura y vídeo sin teclado. Se separa el uso de las pantallas protegidas del sistema. | Pruebas de límites y normalización. Comparación cronometrada en PC pendiente. |
@@ -27,13 +27,13 @@ La revisión compara el contrato de API con el cliente, sus estados locales y la
 
 - Windows no ofrece GPS ni geofencing en este cliente. Esas funciones corresponden al cliente Android.
 - Hosts no inspecciona HTTPS, no clasifica toda la web y no evita todas las VPN, proxies, navegadores con DNS propio o accesos por IP. No produce un historial completo de navegación.
-- Los controles dependen de una cuenta infantil estándar. No son un controlador de kernel ni una barrera frente a un administrador del equipo.
+- Las cuentas administradoras pueden aplicar reglas de NIDUVIA y conservan la capacidad de modificar o desinstalar el aplicativo.
 - El instalador del piloto no tiene firma Authenticode. La firma y las pruebas físicas en varias versiones de Windows siguen siendo necesarias antes de ofrecer una garantía comercial.
 - Las pruebas de CI sin vinculación verifican instalación, arranque, IPC y retirada del servicio. No sustituyen comprobar límites y permisos con una sesión infantil real.
 
 ## Prueba funcional en una máquina de ensayo
 
-1. Preparar cuentas distintas de adulto administrador y menor estándar. Elegir expresamente el menor durante la vinculación.
+1. Preparar la cuenta del menor y elegirla expresamente durante la vinculación. Repetir las pruebas en una cuenta estándar y en una administradora.
 2. Verificar que aparece el acompañante solo en la sesión infantil y que el panel informa la versión aplicada y permisos observados.
 3. Comprobar un límite de aplicación con un programa sin documentos abiertos; después pausa/descanso y bloqueo de sesión.
 4. Desconectar Internet, continuar uso, reiniciar y verificar conservación de reglas y contadores. Reconectar y comprobar envío sin duplicados.

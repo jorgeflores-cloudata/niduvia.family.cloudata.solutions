@@ -118,4 +118,4 @@ jobs:
           target: google_apis
           arch: x86_64
           working-directory: clients/android
-          script: bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+          script: bash ./smoke-upgrade.sh && bash ./gradlew --no-daemon --console=plain connectedDebugAndroidTest

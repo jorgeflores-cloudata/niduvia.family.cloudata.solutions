@@ -2,16 +2,19 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace Niduvia.Agent;
 
 internal record UserSession(int Id,string Sid,string Name,bool Active);
 internal record UserAccount(string Name,string Sid,bool? IsAdministrator)
 {
-    public override string ToString()=>Name+(IsAdministrator switch{true=>" — Administrador (no apta)",false=>" — Estándar",_=>" — Permisos sin verificar"});
+    public override string ToString()=>Name+(IsAdministrator switch{true=>" — Administrador",false=>" — Estándar",_=>" — Tipo de cuenta sin identificar"});
 }
 internal static class Native
 {
+    [DllImport("kernel32.dll",SetLastError=true)] private static extern SafeProcessHandle OpenProcess(uint access,bool inherit,int processId);
+    [DllImport("advapi32.dll",SetLastError=true)] private static extern bool OpenProcessToken(SafeProcessHandle process,uint access,out SafeAccessTokenHandle token);
     [StructLayout(LayoutKind.Sequential)] private struct WtsSession { public int Id; public IntPtr Station; public int State; }
     [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] private struct StartupInfo { public int cb; public string? reserved,desktop,title; public int x,y,xsize,ysize,xchars,ychars,fill,flags; public short show,reserved2; public IntPtr reservedPtr,stdin,stdout,stderr; }
     [StructLayout(LayoutKind.Sequential)] private struct ProcessInfo { public IntPtr Process,Thread; public uint ProcessId,ThreadId; }
@@ -76,6 +79,19 @@ internal static class Native
     }
     public static bool IsAdministrator()=>new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     public static string CurrentSid()=>WindowsIdentity.GetCurrent().User?.Value??"";
+    internal static string? ProcessOwnerSid(int processId)
+    {
+        try
+        {
+            using var process=OpenProcess(0x1000,false,processId); // PROCESS_QUERY_LIMITED_INFORMATION
+            if(process.IsInvalid)return null;
+            if(!OpenProcessToken(process,0x0008,out var token)){token?.Dispose();return null;} // TOKEN_QUERY
+            using(token)
+            using(var identity=new WindowsIdentity(token.DangerousGetHandle()))return identity.User?.Value;
+        }
+        catch(System.ComponentModel.Win32Exception){return null;}
+        catch(ArgumentException){return null;}
+    }
     public static bool? IsAdministratorAccount(string sid)
     {
         IntPtr buffer=IntPtr.Zero;

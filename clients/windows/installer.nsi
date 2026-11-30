@@ -27,8 +27,10 @@ Unicode true
 !define ERROR_SERVICE_MARKED_FOR_DELETE 1072
 !define ERROR_SERVICE_EXISTS 1073
 !define ERROR_TIMEOUT 1460
+Var WelcomeTitle
+Var WelcomeText
+Var WelcomeAction
 Name "NIDUVIA ${PRODUCT_VERSION}"
-Icon "${__FILEDIR__}\Niduvia.Agent\niduvia.ico"
 OutFile "${OUTPUT_DIR}\Niduvia-Setup-${PRODUCT_VERSION}-win-x64.exe"
 InstallDir "$PROGRAMFILES64\Cloudata\Niduvia"
 RequestExecutionLevel admin
@@ -41,8 +43,14 @@ VIAddVersionKey /LANG=3082 "FileDescription" "Instalador de control parental NID
 VIAddVersionKey /LANG=3082 "FileVersion" "${PRODUCT_VERSION}.0"
 VIAddVersionKey /LANG=3082 "LegalCopyright" "Cloudata"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Bienvenido a NIDUVIA"
-!define MUI_WELCOMEPAGE_TEXT "Instalaremos NIDUVIA ${PRODUCT_VERSION} para Windows 11.$\r$\n$\r$\nNecesitarás una cuenta Windows estándar para tu hijo y el código de vinculación de tu panel familiar.$\r$\n$\r$\nEl instalador requiere permisos de administrador. Los controles comenzarán después de vincular el equipo."
+!define MUI_ICON "${__FILEDIR__}\Niduvia.Agent\niduvia.ico"
+!define MUI_UNICON "${__FILEDIR__}\Niduvia.Agent\niduvia.ico"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "${__FILEDIR__}\installer-header.bmp"
+!define MUI_WELCOMEPAGE_TITLE "$WelcomeTitle"
+!define MUI_WELCOMEPAGE_TEXT "$WelcomeText"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowWelcomeAction
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Niduvia.exe"
@@ -61,6 +69,26 @@ Function .onInit
   SetRegView 64
   ; Keep the LocalSystem executable under the protected Program Files directory.
   StrCpy $INSTDIR "$PROGRAMFILES64\Cloudata\Niduvia"
+  StrCpy $WelcomeTitle "Instalar NIDUVIA"
+  StrCpy $WelcomeAction "Instalar"
+  StrCpy $WelcomeText "Instalaremos NIDUVIA ${PRODUCT_VERSION} para Windows 11.$\r$\n$\r$\nElige la cuenta Windows de tu hijo, estándar o administradora, y genera un código de vinculación en el panel familiar.$\r$\n$\r$\nLos controles comenzarán después de vincular el equipo."
+  ${If} ${FileExists} "$INSTDIR\Niduvia.exe"
+    ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia" "DisplayVersion"
+    ${If} $0 == "${PRODUCT_VERSION}"
+      StrCpy $WelcomeTitle "Reparar NIDUVIA"
+      StrCpy $WelcomeAction "Reparar"
+      StrCpy $WelcomeText "Volveremos a instalar los archivos de NIDUVIA ${PRODUCT_VERSION}. Conservaremos el vínculo y la configuración del equipo."
+    ${Else}
+      StrCpy $WelcomeTitle "Actualizar NIDUVIA"
+      StrCpy $WelcomeAction "Actualizar"
+      StrCpy $WelcomeText "Instalaremos NIDUVIA ${PRODUCT_VERSION} sobre la instalación existente. Conservaremos el vínculo y la configuración del equipo."
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function ShowWelcomeAction
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:$WelcomeAction"
 FunctionEnd
 
 !macro DefineStopNiduviaService Prefix

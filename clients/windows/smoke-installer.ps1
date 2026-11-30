@@ -11,13 +11,40 @@ $agent = Join-Path $installDirectory 'Niduvia.exe'
 $uninstaller = Join-Path $installDirectory 'Uninstall.exe'
 $stateFile = Join-Path $env:ProgramData 'Niduvia\agent-state.bin'
 $expectedImagePath = '"' + $agent + '" --service'
-$baselineVersion = '1.0.1'
-$baselineHash = '2807148d4fa5fb78894ce9a493af74a6f8263edeb9437c0173905126e6eaea83'
+$baselineVersion = '1.0.2'
+$baselineHash = 'edeab130e1ddb4ee16224e48beed17de763f4a7cfd5862ebc7b4199a30bf9ec8'
 $baseline = Join-Path $env:RUNNER_TEMP 'niduvia-baseline.exe'
 $baselineUrl = "https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases/download/v$baselineVersion/Niduvia-Setup-$baselineVersion-win-x64.exe"
 Invoke-WebRequest -UseBasicParsing -Uri $baselineUrl -OutFile $baseline
 if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne $baselineHash) {
     throw 'The baseline installer checksum did not match the verified release.'
+}
+
+Add-Type -AssemblyName System.Drawing
+function Get-DominantIconColor([Drawing.Icon]$Icon) {
+    $colors = @{}
+    $bitmap = $Icon.ToBitmap()
+    try {
+        for ($x = 0; $x -lt $bitmap.Width; $x++) {
+            for ($y = 0; $y -lt $bitmap.Height; $y++) {
+                $pixel = $bitmap.GetPixel($x, $y)
+                if ($pixel.A -gt 230) { $colors[$pixel.ToArgb()]++ }
+            }
+        }
+        ($colors.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1).Key
+    } finally { $bitmap.Dispose() }
+}
+
+function Assert-NiduviaIcon([string]$Binary) {
+    $icon = [Drawing.Icon]::ExtractAssociatedIcon($Binary)
+    try {
+        $brand = [Drawing.Icon]::new((Join-Path $PSScriptRoot 'Niduvia.Agent\niduvia.ico'), $icon.Width, $icon.Height)
+        try {
+            if ((Get-DominantIconColor $icon) -ne (Get-DominantIconColor $brand)) {
+                throw 'The application icon does not match the Niduvia brand.'
+            }
+        } finally { $brand.Dispose() }
+    } finally { $icon.Dispose() }
 }
 
 function Install-AndCheck([string]$Package, [string]$Version) {
@@ -37,6 +64,7 @@ function Install-AndCheck([string]$Package, [string]$Version) {
     }
     if (!(Test-Path -LiteralPath $uninstaller)) { throw 'The uninstaller is missing.' }
     if ($Version -eq $artifact.version) {
+        Assert-NiduviaIcon $uninstaller
         $diagnostics = Join-Path $env:RUNNER_TEMP 'niduvia-diagnostics.json'
         $probe = Start-Process -FilePath $agent -ArgumentList '--diagnostics' -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $diagnostics
         if ($probe.ExitCode -ne 0) { throw "The service diagnostics returned $($probe.ExitCode)." }
@@ -73,6 +101,7 @@ function Read-LocalState {
 }
 
 try {
+    Assert-NiduviaIcon $installer
     Install-AndCheck $installer $artifact.version
     Install-AndCheck $installer $artifact.version
     Uninstall-AndCheck
@@ -87,6 +116,7 @@ try {
     if ($baselineState.device_token) { throw 'The runner must remain unenrolled.' }
     $baselineState.child_name = 'Windows upgrade fixture'
     $baselineState.policy.daily_limit_minutes = 47
+    $baselineState.account_eligible = $false
     $clear = [Text.Encoding]::UTF8.GetBytes(($baselineState | ConvertTo-Json -Depth 25 -Compress))
     $encrypted = [Security.Cryptography.ProtectedData]::Protect($clear, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)
     [IO.File]::WriteAllBytes($stateFile, $encrypted)

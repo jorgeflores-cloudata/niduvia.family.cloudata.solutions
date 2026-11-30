@@ -33,6 +33,9 @@ class MainActivity : Activity() {
     private var details: TextView? = null
     private var permissionDetails: TextView? = null
     private var didRenderEnrolled = false
+    private var checkingUpdates=false
+    private var updateButton:Button?=null
+    private var updateStatus:TextView?=null
     private val refresh = object: Runnable { override fun run() { refreshStatus(); handler.postDelayed(this, 3000) } }
 
     override fun onCreate(state: Bundle?) {
@@ -79,7 +82,7 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12); bottomMargin=dp(12) }; page.addView(this)
     }
     private fun header(subtitle: String) {
-        page.removeAllViews(); status=null; details=null; permissionDetails=null
+        page.removeAllViews(); status=null; details=null; permissionDetails=null; updateButton=null; updateStatus=null
         text("NIDUVIA",32f,BLUE,true)
         text("Un producto de Cloudata · ${BuildConfig.VERSION_NAME}",12f,MUTED)
         text(subtitle,22f,INK,true)
@@ -119,6 +122,7 @@ class MainActivity : Activity() {
             }
         }
         button("Abrir panel para padres") { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://family.cloudata.solutions/niduvia"))) }
+        addUpdateControls()
     }
     private fun renderHome() {
         didRenderEnrolled=true
@@ -144,7 +148,40 @@ class MainActivity : Activity() {
         text("Puedes abrir Ajustes para revisar los permisos. Sin ellos, algunas funciones no podrán proteger este dispositivo. Android puede limitar la actividad en segundo plano según el fabricante.",13f,MUTED,false,p)
         button("Ver Niduvia para padres") { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://family.cloudata.solutions/niduvia"))) }
         text("La protección usa las últimas reglas recibidas cuando no hay conexión. La ubicación sólo se comparte con tu permiso y si tu familia la habilita.",13f,MUTED)
+        addUpdateControls()
         refreshStatus()
+    }
+    private fun addUpdateControls() {
+        val box=card()
+        text("Actualizaciones",18f,INK,true,box)
+        text("Versión instalada: ${BuildConfig.VERSION_NAME}. Puedes actualizar encima de esta app para conservar el vínculo y la configuración.",14f,MUTED,false,box)
+        updateStatus=text(if(checkingUpdates) "Consultando el canal oficial…" else "La búsqueda sólo se realiza cuando tú la solicitas.",14f,MUTED,false,box)
+        updateButton=button("Buscar actualizaciones",box) { checkForUpdates() }.apply { isEnabled=!checkingUpdates }
+    }
+    private fun checkForUpdates() {
+        if(checkingUpdates)return
+        checkingUpdates=true; updateButton?.isEnabled=false; updateStatus?.text="Consultando el canal oficial…"
+        worker.execute {
+            val result=runCatching { UpdateChannel.check(BuildConfig.VERSION_NAME) }
+            runOnUiThread {
+                checkingUpdates=false
+                if(isFinishing || isDestroyed)return@runOnUiThread
+                updateButton?.isEnabled=true
+                result.onFailure { updateStatus?.text=it.message?.take(250) ?: "No se pudieron buscar actualizaciones. Revisa tu conexión e inténtalo de nuevo." }
+                result.onSuccess { update ->
+                    if(update==null) updateStatus?.text="Niduvia está actualizada. No hay un APK más reciente en el canal oficial."
+                    else {
+                        updateStatus?.text="Nueva versión disponible: ${update.version}"
+                        AlertDialog.Builder(this).setTitle("Niduvia ${update.version} disponible")
+                            .setMessage("Se abrirá la descarga oficial de GitHub. Abre el APK descargado y confirma ‘Actualizar’ en Android. No desinstales Niduvia: instalar encima conserva el vínculo y la configuración. Android comprobará que la firma sea compatible. La descarga y la instalación requieren tu acción.")
+                            .setNegativeButton("Ahora no",null).setPositiveButton("Abrir descarga") { _,_->
+                                try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(update.downloadUrl))) }
+                                catch(_:Exception) { updateStatus?.text="No hay un navegador disponible para abrir la descarga oficial." }
+                            }.show()
+                    }
+                }
+            }
+        }
     }
     private fun refreshStatus() {
         if (!::store.isInitialized) return

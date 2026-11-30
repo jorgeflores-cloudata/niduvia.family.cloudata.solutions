@@ -1,13 +1,15 @@
 # NIDUVIA para Windows 11
 
-Cliente nativo 1.0.2, C# y .NET 10. El instalador incluye el runtime y no requiere instalar .NET en el equipo familiar. La interfaz usa el azul `#3157d5` de Cloudata.
+Cliente nativo 1.0.3, C# y .NET 10. El instalador incluye el runtime y no requiere instalar .NET en el equipo familiar. La interfaz usa el azul `#3157d5` de Cloudata.
 
 ## Instalar y vincular
 
-1. Crear una cuenta **estándar de Windows** para el menor, distinta de la cuenta administradora. Iniciar sesión una vez en esa cuenta.
-2. Ejecutar `Niduvia-Setup-1.0.2-win-x64.exe` desde una cuenta administradora. Al finalizar, abrir el asistente NIDUVIA. Si el instalador 1.0.0 se detuvo con el código 1639, cierra esa ventana y ejecuta el nuevo instalador encima de la instalación parcial.
+1. Iniciar sesión una vez con la cuenta Windows del menor, estándar o administradora, para que aparezca en el asistente.
+2. Ejecutar `Niduvia-Setup-1.0.3-win-x64.exe` con permisos de administrador. Si NIDUVIA ya está instalado, pulsa **Actualizar** para conservar el vínculo y la configuración. Si el instalador 1.0.0 se detuvo con el código 1639, cierra esa ventana y ejecuta el nuevo instalador encima de la instalación parcial.
 3. En `https://family.cloudata.solutions/niduvia`, crear el perfil del menor y obtener un código para Windows.
-4. En el asistente, seleccionar expresamente la cuenta Windows del menor, confirmar la elección e introducir el código. No hay una cuenta preseleccionada y se rechazan cuentas administradoras o sin permisos verificables. Si acabas de crear la cuenta, pulsa **Actualizar cuentas y estado**. Los controles no se activan antes de vincular.
+4. En el asistente, seleccionar expresamente la cuenta Windows del menor, confirmar la elección e introducir el código. Si acabas de crear la cuenta, pulsa **Actualizar cuentas y estado**.
+
+En **Configurar NIDUVIA**, usa **Buscar actualizaciones** para consultar y abrir la descarga oficial de una versión nueva. Windows solicita permisos de administrador al ejecutar el instalador.
 5. Iniciar sesión en la cuenta del menor. Aparecerá el icono de NIDUVIA con el tiempo disponible y la opción de solicitar tiempo adicional.
 
 El panel muestra última conexión, permisos e identificación de la versión aplicada. Un cambio guardado en el panel puede tardar hasta aproximadamente 25 segundos en sincronizarse; sin Internet se mantienen las últimas reglas locales.
@@ -35,7 +37,7 @@ El filtrado con `hosts` es una protección básica de dominios exactos. No inspe
 
 El archivo hosts es global a Windows. Por eso NIDUVIA aplica ese filtro únicamente mientras está activa la cuenta infantil y no hay otra sesión de usuario activa. Al cambiar a una cuenta adulta se retiran esas reglas; el panel informa `hosts_filter=false`. Los límites de aplicaciones siguen siendo específicos de la cuenta infantil.
 
-El servicio y su acompañante no son un controlador de seguridad del kernel. Un administrador puede desinstalarlos o modificarlos; una cuenta infantil con privilegios administrativos no es un entorno de protección válido. El cliente no tiene ubicación GPS ni seguimiento de llamadas. No se promete equivalencia con todos los mecanismos de productos comerciales consolidados.
+Una cuenta supervisada con permisos de administrador conserva la capacidad de cambiar la configuración de Windows y de modificar o desinstalar NIDUVIA. Los controles se aplican a la sesión de la cuenta vinculada mientras el servicio está activo.
 
 ## Compilar y probar
 
@@ -48,7 +50,7 @@ En Windows, desde la raíz del repositorio:
 
 Las herramientas se descargan en `.tools`, ignorado por Git. El archivo NSIS se valida contra su SHA256 publicado antes de ejecutarlo. También se pueden suministrar `-Dotnet` y `-MakeNsis` a `build.ps1` si ya se dispone de las herramientas.
 
-La compilación ejecuta pruebas de límites, horarios, cambio de día, exclusiones de dominios, serialización, timeouts HTTP, recuperación del contador/cola y limpieza. Produce `artifacts/windows/Niduvia-Setup-1.0.2-win-x64.exe`, `SHA256SUMS.txt` y `artifact.json`. El workflow de GitHub Actions incluye instalación, arranque, diagnóstico por canal local, reinstalación y desinstalación del servicio en una máquina Windows de ensayo.
+La compilación ejecuta pruebas de vinculación de administradores, consultas de actualización, límites, horarios y recuperación de la cola. Produce `artifacts/windows/Niduvia-Setup-1.0.3-win-x64.exe`, `SHA256SUMS.txt` y `artifact.json`. GitHub Actions verifica la instalación, el arranque, el ícono, la actualización con configuración conservada y la desinstalación en un Windows de ensayo.
 
 Para comprobar la comunicación con un servicio ya instalado sin abrir el asistente, ejecutar `Niduvia.exe --diagnostics` desde una consola administradora. Devuelve un estado JSON sin credenciales y un código de salida 0 si el servicio responde, 1 si falla. La [matriz de auditoría](AUDIT.md) separa las pruebas automatizadas de las verificaciones pendientes en equipos familiares.
 

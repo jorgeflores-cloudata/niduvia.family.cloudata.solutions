@@ -37,7 +37,7 @@ class SmokeInstrumentation:Instrumentation() {
                 activity=launch()
                 when(name) {
                     "firstLaunchHasSafeEnrollment" -> {
-                        onUi { check(find(activity!!.window.decorView,"NIDUVIA")!=null); check(find(activity!!.window.decorView,"Vincular teléfono")!=null) }
+                        onUi { check(find(activity!!.window.decorView,"NIDUVIA")!=null); check(find(activity!!.window.decorView,"Vincular teléfono")!=null); check(find(activity!!.window.decorView,"Buscar actualizaciones")!=null) }
                         check(!ProtectionState.running); check(!DnsFilterService.running)
                     }
                     "emptyPairingCodeShowsValidation" -> {
