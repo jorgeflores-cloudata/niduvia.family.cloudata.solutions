@@ -1,0 +1,82 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text;
+
+namespace Niduvia.Agent;
+
+internal record UserSession(int Id,string Sid,string Name,bool Active);
+internal static class Native
+{
+    [StructLayout(LayoutKind.Sequential)] private struct WtsSession { public int Id; public IntPtr Station; public int State; }
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] private struct StartupInfo { public int cb; public string? reserved,desktop,title; public int x,y,xsize,ysize,xchars,ychars,fill,flags; public short show,reserved2; public IntPtr reservedPtr,stdin,stdout,stderr; }
+    [StructLayout(LayoutKind.Sequential)] private struct ProcessInfo { public IntPtr Process,Thread; public uint ProcessId,ThreadId; }
+    [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size,Time; }
+    [DllImport("wtsapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)] private static extern bool WTSEnumerateSessions(IntPtr server,int reserved,int version,out IntPtr sessions,out int count);
+    [DllImport("wtsapi32.dll",CharSet=CharSet.Unicode)] private static extern bool WTSQuerySessionInformation(IntPtr server,int session,int info,out IntPtr data,out int bytes);
+    [DllImport("wtsapi32.dll")] private static extern void WTSFreeMemory(IntPtr p);
+    [DllImport("wtsapi32.dll",SetLastError=true)] private static extern bool WTSQueryUserToken(uint session,out IntPtr token);
+    [DllImport("userenv.dll",SetLastError=true)] private static extern bool CreateEnvironmentBlock(out IntPtr env,IntPtr token,bool inherit);
+    [DllImport("userenv.dll")] private static extern bool DestroyEnvironmentBlock(IntPtr env);
+    [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)] private static extern bool CreateProcessAsUser(IntPtr token,string? app,StringBuilder command,IntPtr procAttrs,IntPtr threadAttrs,bool inherit,uint flags,IntPtr environment,string? currentDirectory,ref StartupInfo startup,out ProcessInfo process);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("user32.dll")] public static extern bool LockWorkStation();
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+    [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput input);
+    [DllImport("kernel32.dll")] public static extern bool GetNamedPipeClientProcessId(IntPtr pipe,out uint pid);
+    [DllImport("kernel32.dll")] public static extern bool GetNamedPipeServerProcessId(IntPtr pipe,out uint pid);
+    public static List<UserSession> Sessions()
+    {
+        var results=new List<UserSession>();
+        if(!WTSEnumerateSessions(IntPtr.Zero,0,1,out var pointer,out var count)) return results;
+        try
+        {
+            for(var i=0;i<count;i++)
+            {
+                var data=Marshal.PtrToStructure<WtsSession>(pointer+i*Marshal.SizeOf<WtsSession>());
+                var name=SessionValue(data.Id,5);var domain=SessionValue(data.Id,7);
+                if(string.IsNullOrWhiteSpace(name)) continue;
+                try { var account=new NTAccount(string.IsNullOrEmpty(domain)?name:domain+"\\"+name); var sid=(SecurityIdentifier)account.Translate(typeof(SecurityIdentifier)); results.Add(new(data.Id,sid.Value,account.Value,data.State==0)); } catch(IdentityNotMappedException) { }
+            }
+        } finally {WTSFreeMemory(pointer);}
+        return results;
+    }
+    private static string SessionValue(int session,int info)
+    {
+        if(!WTSQuerySessionInformation(IntPtr.Zero,session,info,out var ptr,out _))return "";
+        try{return Marshal.PtrToStringUni(ptr)??"";}finally{WTSFreeMemory(ptr);}
+    }
+    public static bool LaunchCompanion(int session)
+    {
+        if(!WTSQueryUserToken((uint)session,out var token))return false;
+        var env=IntPtr.Zero;
+        try
+        {
+            if(!CreateEnvironmentBlock(out env,token,false))return false;
+            var startup=new StartupInfo{cb=Marshal.SizeOf<StartupInfo>(),desktop="winsta0\\default"};
+            var exe=Environment.ProcessPath!;
+            if(!CreateProcessAsUser(token,exe,new StringBuilder('"'+exe+'"'+" --session"),IntPtr.Zero,IntPtr.Zero,false,0x400,env,Path.GetDirectoryName(exe),ref startup,out var pi))return false;
+            CloseHandle(pi.Process);CloseHandle(pi.Thread);return true;
+        }finally{if(env!=IntPtr.Zero)DestroyEnvironmentBlock(env);CloseHandle(token);}
+    }
+    public static (string App,int IdleSeconds) Foreground()
+    {
+        var input=new LastInput{Size=(uint)Marshal.SizeOf<LastInput>()};GetLastInputInfo(ref input);
+        var idle=(int)((unchecked((uint)Environment.TickCount)-input.Time)/1000);
+        GetWindowThreadProcessId(GetForegroundWindow(),out var pid);
+        try{using var process=Process.GetProcessById((int)pid);return(process.ProcessName+".exe",idle);}catch{return("",idle);}
+    }
+    public static bool IsAdministrator()=>new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+    public static string CurrentSid()=>WindowsIdentity.GetCurrent().User?.Value??"";
+    public static List<(string Name,string Sid)> LocalUsers()
+    {
+        var result=new List<(string,string)>();
+        // Local user profiles are already SID-keyed by Windows; no shell or directory dependency is needed.
+        using var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList");
+        if(key!=null) foreach(var sid in key.GetSubKeyNames().Where(k=>k.StartsWith("S-1-5-21-")))
+            try{result.Add((((NTAccount)new SecurityIdentifier(sid).Translate(typeof(NTAccount))).Value,sid));}catch{}
+        foreach(var session in Sessions()) if(!result.Any(u=>u.Item2==session.Sid))result.Add((session.Name,session.Sid));
+        return result.OrderBy(u=>u.Item1).ToList();
+    }
+}

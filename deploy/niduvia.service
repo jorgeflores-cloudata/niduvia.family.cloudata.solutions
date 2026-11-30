@@ -1,0 +1,31 @@
+[Unit]
+Description=Niduvia 1.0.0 family control panel and device API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=niduvia
+Group=niduvia
+WorkingDirectory=/opt/niduvia/current
+EnvironmentFile=/etc/niduvia/niduvia.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/niduvia/current/.venv/bin/python -m uvicorn niduvia.main:create_app --factory --app-dir backend --host 127.0.0.1 --port 8041 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target

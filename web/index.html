@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#3157d5"><meta name="referrer" content="no-referrer">
+  <meta name="description" content="Niduvia de Cloudata. Acompaña el tiempo digital de tu familia desde un solo lugar.">
+  <base href="/niduvia/">
+  <title>Niduvia · Tu familia, en equilibrio</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg"><link rel="manifest" href="assets/manifest.webmanifest">
+  <link rel="stylesheet" href="assets/app.css"><script src="assets/app.js" defer></script>
+</head>
+<body>
+  <div id="boot" class="boot"><img src="assets/logo.svg" width="56" height="56" alt=""><p>Preparando tu espacio familiar…</p></div>
+  <section id="auth" class="auth" hidden></section>
+  <div id="shell" class="shell" hidden>
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#/overview"><img src="assets/logo.svg" alt="" width="38" height="38"><span>NIDUVIA<small>de Cloudata</small></span></a>
+      <div class="workspace-label">ESPACIO FAMILIAR</div>
+      <nav id="navigation" aria-label="Navegación principal"></nav>
+      <div class="sidebar-foot"><span class="leaf-symbol">◌</span><strong>Acompañar también<br>es dar espacio.</strong><p>Pequeños acuerdos.<br>Mejores hábitos digitales.</p><span class="version">VERSIÓN 1.0.0</span></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><button class="icon-button mobile-menu" data-action="menu" aria-label="Abrir navegación">☰</button><div class="breadcrumb">Mi espacio <span>/</span> <strong id="crumb">Mi familia</strong></div><div class="top-actions"><span class="family-label" id="family-name"></span><button class="icon-button" data-route="requests" aria-label="Ver solicitudes" id="request-bell"></button><button class="account-button" data-route="account" aria-label="Mi cuenta"><span id="user-avatar">N</span></button></div></header>
+      <main id="main" tabindex="-1"></main>
+      <footer class="footer"><span>Niduvia <span class="muted">por Cloudata</span></span><span>Un espacio para crecer con confianza.</span></footer>
+    </div>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
