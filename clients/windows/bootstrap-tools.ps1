@@ -3,12 +3,24 @@ $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $tools = Join-Path $repo '.tools'
 New-Item -ItemType Directory -Force -Path $tools | Out-Null
 $dotnet = Join-Path $tools 'dotnet\dotnet.exe'
-if (-not (Test-Path -LiteralPath $dotnet)) {
+$sdkVersion = '10.0.404'
+if (-not (Test-Path -LiteralPath $dotnet -PathType Leaf)) {
     $script = Join-Path $tools 'dotnet-install.ps1'
     Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile $script
-    & $script -Version '10.0.404' -InstallDir (Join-Path $tools 'dotnet') -NoPath
-    if ($LASTEXITCODE -ne 0) { throw 'Could not install local .NET SDK.' }
+    # A PowerShell script does not necessarily reset the exit code left by an
+    # earlier native command. Verify the installed SDK itself, not that stale value.
+    $global:LASTEXITCODE = 0
+    & $script -Version $sdkVersion -InstallDir (Join-Path $tools 'dotnet') -NoPath
 }
+if (-not (Test-Path -LiteralPath $dotnet -PathType Leaf)) { throw 'Local .NET SDK executable was not installed.' }
+$global:LASTEXITCODE = 0
+$sdkVersionOutput = & $dotnet --version
+$sdkVersionExitCode = $LASTEXITCODE
+$actualSdkVersion = ($sdkVersionOutput | Select-Object -Last 1)
+if ($sdkVersionExitCode -ne 0 -or -not $actualSdkVersion -or $actualSdkVersion.Trim() -ne $sdkVersion) {
+    throw "Local .NET SDK verification failed. Expected $sdkVersion; reported '$actualSdkVersion' (exit $sdkVersionExitCode)."
+}
+Write-Output "Verified local .NET SDK $actualSdkVersion."
 $nsisDir = Join-Path $tools 'nsis'
 if (-not (Get-ChildItem -LiteralPath $nsisDir -Recurse -Filter makensis.exe -ErrorAction SilentlyContinue)) {
     $archive = Join-Path $tools 'nsis.zip'
