@@ -8,26 +8,32 @@ Unicode true
 !ifndef OUTPUT_DIR
 !error "OUTPUT_DIR is required"
 !endif
-!define PRODUCT_VERSION "1.0.0"
+!ifndef PRODUCT_VERSION
+!error "PRODUCT_VERSION is required"
+!endif
+!define SC_MANAGER_CONNECT_AND_CREATE 3
+!define SERVICE_CHANGE_CONFIG 2
+!define SERVICE_WIN32_OWN_PROCESS 16
+!define SERVICE_AUTO_START 2
+!define SERVICE_ERROR_NORMAL 1
+!define ERROR_SERVICE_EXISTS 1073
 Name "NIDUVIA ${PRODUCT_VERSION}"
 Icon "${__FILEDIR__}\Niduvia.Agent\niduvia.ico"
-OutFile "${OUTPUT_DIR}\Niduvia-Setup-1.0.0-win-x64.exe"
+OutFile "${OUTPUT_DIR}\Niduvia-Setup-${PRODUCT_VERSION}-win-x64.exe"
 InstallDir "$PROGRAMFILES64\Cloudata\Niduvia"
-InstallDirRegKey HKLM "Software\Cloudata\Niduvia" "InstallDir"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "NIDUVIA · Un producto de Cloudata"
-VIProductVersion "1.0.0.0"
+VIProductVersion "${PRODUCT_VERSION}.0"
 VIAddVersionKey /LANG=3082 "ProductName" "NIDUVIA"
 VIAddVersionKey /LANG=3082 "CompanyName" "Cloudata"
 VIAddVersionKey /LANG=3082 "FileDescription" "Instalador de control parental NIDUVIA"
-VIAddVersionKey /LANG=3082 "FileVersion" "1.0.0.0"
+VIAddVersionKey /LANG=3082 "FileVersion" "${PRODUCT_VERSION}.0"
 VIAddVersionKey /LANG=3082 "LegalCopyright" "Cloudata"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Bienvenido a NIDUVIA"
-!define MUI_WELCOMEPAGE_TEXT "Instalaremos NIDUVIA 1.0.0 para Windows 11.$\r$\n$\r$\nNecesitarás una cuenta Windows estándar para tu hijo y el código de vinculación de tu panel familiar.$\r$\n$\r$\nEl instalador requiere permisos de administrador. Los controles comenzarán después de vincular el equipo."
+!define MUI_WELCOMEPAGE_TEXT "Instalaremos NIDUVIA ${PRODUCT_VERSION} para Windows 11.$\r$\n$\r$\nNecesitarás una cuenta Windows estándar para tu hijo y el código de vinculación de tu panel familiar.$\r$\n$\r$\nEl instalador requiere permisos de administrador. Los controles comenzarán después de vincular el equipo."
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Niduvia.exe"
 !define MUI_FINISHPAGE_RUN_PARAMETERS "--configure"
@@ -43,6 +49,41 @@ Function .onInit
     Abort
   ${EndIf}
   SetRegView 64
+  ; Keep the LocalSystem executable under the protected Program Files directory.
+  StrCpy $INSTDIR "$PROGRAMFILES64\Cloudata\Niduvia"
+FunctionEnd
+
+Function RegisterNiduviaService
+  ; Pass the quoted executable and its argument directly to the SCM. A nested
+  ; command line for sc.exe split the Program Files path into two arguments.
+  StrCpy $4 '$\"$INSTDIR\Niduvia.exe$\" --service'
+  System::Call "advapi32::OpenSCManagerW(p 0, p 0, i ${SC_MANAGER_CONNECT_AND_CREATE}) p.r2 ?e"
+  Pop $0
+  ${If} $2 != 0
+    System::Call 'advapi32::CreateServiceW(p r2, w "Niduvia", w "NIDUVIA - Protección familiar", i ${SERVICE_CHANGE_CONFIG}, i ${SERVICE_WIN32_OWN_PROCESS}, i ${SERVICE_AUTO_START}, i ${SERVICE_ERROR_NORMAL}, w r4, p 0, p 0, p 0, p 0, p 0) p.r3 ?e'
+    Pop $0
+    ${If} $3 != 0
+      StrCpy $0 0
+      System::Call "advapi32::CloseServiceHandle(p r3)"
+    ${ElseIf} $0 == ${ERROR_SERVICE_EXISTS}
+      System::Call 'advapi32::OpenServiceW(p r2, w "Niduvia", i ${SERVICE_CHANGE_CONFIG}) p.r3 ?e'
+      Pop $0
+      ${If} $3 != 0
+        System::Call 'advapi32::ChangeServiceConfigW(p r3, i ${SERVICE_WIN32_OWN_PROCESS}, i ${SERVICE_AUTO_START}, i ${SERVICE_ERROR_NORMAL}, w r4, p 0, p 0, p 0, p 0, p 0, w "NIDUVIA - Protección familiar") i.r5 ?e'
+        Pop $0
+        ${If} $5 != 0
+          StrCpy $0 0
+        ${EndIf}
+        System::Call "advapi32::CloseServiceHandle(p r3)"
+      ${EndIf}
+    ${EndIf}
+    System::Call "advapi32::CloseServiceHandle(p r2)"
+  ${EndIf}
+  ${If} $0 != 0
+    SetErrorLevel $0
+    MessageBox MB_ICONSTOP "No se pudo registrar el servicio NIDUVIA. Código de Windows: $0" /SD IDOK
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Section "NIDUVIA" SEC_MAIN
@@ -54,15 +95,7 @@ Section "NIDUVIA" SEC_MAIN
   Sleep 2000
   SetOutPath "$INSTDIR"
   File /r "${APP_SOURCE}\*.*"
-  nsExec::ExecToStack '"$SYSDIR\sc.exe" create Niduvia binPath= "$\"$INSTDIR\Niduvia.exe$\" --service" start= auto DisplayName= "NIDUVIA - Protección familiar"'
-  Pop $0
-  Pop $1
-  ${If} $0 != 0
-  ${AndIf} $0 != 1073
-    MessageBox MB_ICONSTOP "No se pudo registrar el servicio NIDUVIA. Código: $0"
-    Abort
-  ${EndIf}
-  nsExec::ExecToLog '"$SYSDIR\sc.exe" config Niduvia binPath= "$\"$INSTDIR\Niduvia.exe$\" --service" start= auto'
+  Call RegisterNiduviaService
   nsExec::ExecToLog '"$SYSDIR\sc.exe" description Niduvia "Aplica las reglas familiares solo a la cuenta Windows vinculada."'
   nsExec::ExecToLog '"$SYSDIR\sc.exe" failure Niduvia reset= 86400 actions= restart/5000/restart/15000/restart/30000'
   nsExec::ExecToStack '"$SYSDIR\sc.exe" start Niduvia'
@@ -70,7 +103,9 @@ Section "NIDUVIA" SEC_MAIN
   Pop $1
   ${If} $0 != 0
   ${AndIf} $0 != 1056
-    MessageBox MB_ICONSTOP "Se instalaron los archivos, pero el servicio no inició. Código: $0. Revisa Servicios de Windows antes de vincular."
+    SetErrorLevel 1
+    MessageBox MB_ICONSTOP "Se instalaron los archivos, pero el servicio no inició. Código: $0. Revisa Servicios de Windows antes de vincular." /SD IDOK
+    Abort
   ${EndIf}
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\NIDUVIA"

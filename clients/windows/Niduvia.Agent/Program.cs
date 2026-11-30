@@ -5,6 +5,8 @@ namespace Niduvia.Agent;
 
 internal static class Program
 {
+    internal static string Version { get; } = typeof(Program).Assembly.GetName().Version!.ToString(3);
+
     [STAThread]
     private static void Main(string[] args)
     {

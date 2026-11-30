@@ -1,11 +1,11 @@
 # NIDUVIA para Windows 11
 
-Cliente nativo 1.0.0, C# y .NET 10. El instalador incluye el runtime y no requiere instalar .NET en el equipo familiar. La interfaz usa el azul `#3157d5` de Cloudata.
+Cliente nativo 1.0.1, C# y .NET 10. El instalador incluye el runtime y no requiere instalar .NET en el equipo familiar. La interfaz usa el azul `#3157d5` de Cloudata.
 
 ## Instalar y vincular
 
 1. Crear una cuenta **estándar de Windows** para el menor, distinta de la cuenta administradora. Iniciar sesión una vez en esa cuenta.
-2. Ejecutar `Niduvia-Setup-1.0.0-win-x64.exe` desde una cuenta administradora. Al finalizar, abrir el asistente NIDUVIA.
+2. Ejecutar `Niduvia-Setup-1.0.1-win-x64.exe` desde una cuenta administradora. Al finalizar, abrir el asistente NIDUVIA. Si el instalador 1.0.0 se detuvo con el código 1639, cierra esa ventana y ejecuta el nuevo instalador encima de la instalación parcial.
 3. En `https://family.cloudata.solutions/niduvia`, crear el perfil del menor y obtener un código para Windows.
 4. En el asistente, seleccionar expresamente la cuenta Windows del menor, confirmar la elección e introducir el código. Los controles no se activan antes de vincular.
 5. Iniciar sesión en la cuenta del menor. Aparecerá el icono de NIDUVIA con el tiempo disponible y la opción de solicitar tiempo adicional.
@@ -45,7 +45,7 @@ En Windows, desde la raíz del repositorio:
 
 Las herramientas se descargan en `.tools`, ignorado por Git. El archivo NSIS se valida contra su SHA256 publicado antes de ejecutarlo. También se pueden suministrar `-Dotnet` y `-MakeNsis` a `build.ps1` si ya se dispone de las herramientas.
 
-La compilación ejecuta pruebas de límites, horarios, cambio de día, exclusiones de dominios, serialización y recuperación del contador/cola. Produce `artifacts/windows/Niduvia-Setup-1.0.0-win-x64.exe`, `SHA256SUMS.txt` y `artifact.json`. No instala ni inicia el servicio en la máquina de compilación.
+La compilación ejecuta pruebas de límites, horarios, cambio de día, exclusiones de dominios, serialización y recuperación del contador/cola. Produce `artifacts/windows/Niduvia-Setup-1.0.1-win-x64.exe`, `SHA256SUMS.txt` y `artifact.json`. GitHub Actions también prueba la instalación, el arranque y la reinstalación del servicio en una máquina Windows de ensayo.
 
 El instalador generado para el piloto **no tiene firma Authenticode**. La firma comercial y las pruebas de instalación, actualización, suspensión, reinicio y desinstalación en una máquina de ensayo forman parte de la validación de distribución. La compilación y las pruebas de lógica no prueban por sí solas la aplicación real de controles en todas las ediciones/configuraciones de Windows.
 

@@ -18,6 +18,7 @@ REPOSITORY = "jorgeflores-cloudata/niduvia.family.cloudata.solutions"
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", default="v1.0.0")
+    parser.add_argument("--name")
     parser.add_argument("--body-file", type=Path, required=True)
     parser.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
@@ -45,7 +46,8 @@ def main():
     root = f"https://api.github.com/repos/{REPOSITORY}"
     release = call(root + "/releases/tags/" + urllib.parse.quote(args.tag))
     if release is None:
-        release = call(root + "/releases", "POST", {"tag_name": args.tag, "target_commitish": "main", "name": "NIDUVIA 1.0.0 · piloto familiar", "body": args.body_file.read_text(encoding="utf-8"), "draft": False, "prerelease": True})
+        name = args.name or f"NIDUVIA {args.tag.removeprefix('v')} · piloto familiar"
+        release = call(root + "/releases", "POST", {"tag_name": args.tag, "target_commitish": "main", "name": name, "body": args.body_file.read_text(encoding="utf-8"), "draft": False, "prerelease": True})
     existing = {a["name"]: a for a in release.get("assets", [])}
     for path in args.files:
         data = path.read_bytes()

@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--windows", type=Path)
+    parser.add_argument("--windows-version", default="1.0.0")
     parser.add_argument("--android", type=Path)
     parser.add_argument("--android-signed", action="store_true")
     args = parser.parse_args()
@@ -25,8 +26,10 @@ def main():
         destination = target / path.name
         if destination.resolve() != path.resolve():
             shutil.copy2(path, destination)
-        digest = hashlib.file_digest(destination.open("rb"), "sha256").hexdigest()
-        artifacts.append({"platform": platform, "filename": destination.name, "version": "1.0.0", "signed": signed, "sha256": digest,
+        with destination.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        version = args.windows_version if platform == "windows" else "1.0.0"
+        artifacts.append({"platform": platform, "filename": destination.name, "version": version, "signed": signed, "sha256": digest,
                           "channel": "pilot", "signing": "development-certificate" if platform == "android" else "unsigned",
                           "label": "APK piloto con certificado de desarrollo" if platform == "android" else "Instalador sin firma Authenticode"})
     if not artifacts:

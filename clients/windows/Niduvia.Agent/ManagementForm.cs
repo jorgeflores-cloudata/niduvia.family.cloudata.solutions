@@ -28,7 +28,7 @@ internal sealed class ManagementForm:Form
         Text="NIDUVIA · Configuración familiar";Icon=Theme.AppIcon();Size=new Size(610,690);MinimumSize=new Size(570,630);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.White;Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;
         var content=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new Padding(28)};
         Controls.Add(content);
-        var brand=Theme.Label("NIDUVIA",26,true);brand.ForeColor=Theme.Primary;content.Controls.Add(brand);content.Controls.Add(Theme.Label("Cuidado digital para tu familia · versión 1.0.0"));
+        var brand=Theme.Label("NIDUVIA",26,true);brand.ForeColor=Theme.Primary;content.Controls.Add(brand);content.Controls.Add(Theme.Label($"Cuidado digital para tu familia · versión {Program.Version}"));
         content.Controls.Add(new Label{Height=15});
         content.Controls.Add(Theme.Label("1. Prepara una cuenta Windows para tu hijo",13,true));
         content.Controls.Add(new Label{Text="Usa una cuenta estándar, diferente de tu cuenta administradora. Inicia sesión una vez en ella para que aparezca aquí.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted});

@@ -16,9 +16,9 @@ Los códigos son de un solo uso y caducan a los diez minutos. La contraseña del
 
 ## Descargas del piloto
 
-Los archivos y sus SHA-256 se publican en [GitHub Releases](https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases/tag/v1.0.0) y en el panel autenticado.
+Los archivos y sus SHA-256 se publican en [GitHub Releases](https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases) y en el panel autenticado.
 
-- **Windows 11 x64:** `Niduvia-Setup-1.0.0-win-x64.exe`. Instalador autónomo, sin firma Authenticode.
+- **Windows 11 x64:** `Niduvia-Setup-1.0.1-win-x64.exe`. Instalador autónomo, sin firma Authenticode. Esta versión corrige el error 1639 al registrar el servicio.
 - **Android 8 o posterior:** `Niduvia-1.0.0-android-pilot.apk`. APK firmado para el piloto con certificado de desarrollo e identificador `com.cloudata.niduvia.debug`.
 
 La versión Android de distribución (`com.cloudata.niduvia`) necesita una clave de firma definitiva y revisión para las tiendas. No se debe instalar un APK unsigned. No se han validado todavía los controles en dispositivos físicos de todas las versiones y fabricantes.

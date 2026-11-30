@@ -131,7 +131,7 @@ internal sealed class ProtectionService:ServiceBase
         var sid=new SecurityIdentifier(childSid);if(sid.AccountDomainSid==null)throw new InvalidDataException("Selecciona la cuenta Windows del menor.");
         _=sid.Translate(typeof(NTAccount));
         lock(gate)if(state.PendingEvents.Count>0)throw new InvalidOperationException("Hay actividad pendiente de sincronizar. Conecta el equipo antes de volver a vincularlo.");
-        using var response=await http.PostAsJsonAsync(baseUrl+"/devices/enroll",new{code=body.GetProperty("code").GetString(),platform="windows",name=Environment.MachineName,agent_version="1.0.0",user_sid=childSid},JsonDefaults.Options,token);
+        using var response=await http.PostAsJsonAsync(baseUrl+"/devices/enroll",new{code=body.GetProperty("code").GetString(),platform="windows",name=Environment.MachineName,agent_version=Program.Version,user_sid=childSid},JsonDefaults.Options,token);
         await EnsureSuccess(response);using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));var root=json.RootElement;
         var next=new AgentState{ApiBase=baseUrl,DeviceToken=root.GetProperty("device_token").GetString()!,DeviceId=root.GetProperty("device_id").GetString()!,ChildSid=childSid,ChildName=root.GetProperty("child").GetProperty("name").GetString()??"",Policy=root.GetProperty("policy").Deserialize<Policy>(JsonDefaults.Options)??new(),LastSync=DateTimeOffset.UtcNow};
         lock(gate){state=next;Save();hostsRevision="";return Status();}
@@ -200,7 +200,7 @@ internal sealed class ProtectionService:ServiceBase
         lock(gate)
         {
             var apps=state.AppUsage.Values.SelectMany(d=>d.Keys).Distinct().Take(200).Select(a=>new{id=a+".exe",name=a}).ToArray();
-            heartbeat=new{agent_version="1.0.0",status="protected",applied_policy_version=state.AppliedPolicyVersion,permissions=new{service=true,foreground_monitor=true,hosts_filter=state.HostsActive,location=false},applications=apps};
+            heartbeat=new{agent_version=Program.Version,status="protected",applied_policy_version=state.AppliedPolicyVersion,permissions=new{service=true,foreground_monitor=true,hosts_filter=state.HostsActive,location=false},applications=apps};
         }
         using var heart=await Send(HttpMethod.Post,"agent/heartbeat",heartbeat,token);await EnsureSuccess(heart);
     }
