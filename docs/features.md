@@ -1,4 +1,4 @@
-# Funciones y alcance de NIDUVIA
+# Funciones y alcance de Faro de Cloudata
 
 La referencia funcional fue la gestión de tiempo, aplicaciones, navegación y ubicación descrita por [Kaspersky Safe Kids](https://www.kaspersky.com/safe-kids/how-it-works) y [Qustodio](https://help.qustodio.com/hc/en-us/articles/360005215597-What-is-Qustodio-and-what-can-I-do-with-it). El diseño, código y marca son propios. Una compilación correcta no equivale a una certificación de eficacia comparable.
 

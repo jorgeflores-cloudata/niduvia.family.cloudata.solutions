@@ -9,12 +9,12 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "1.0.2"
-        resValue("string", "app_name", "Niduvia")
+        resValue("string", "app_name", "Faro de Cloudata")
         testInstrumentationRunner = "com.cloudata.niduvia.SmokeInstrumentation"
     }
     buildTypes {
         release { isMinifyEnabled = false; isShrinkResources = false }
-        debug { applicationIdSuffix = ".debug"; resValue("string", "app_name", "Niduvia · piloto") }
+        debug { applicationIdSuffix = ".debug"; resValue("string", "app_name", "Faro de Cloudata · piloto") }
     }
     buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

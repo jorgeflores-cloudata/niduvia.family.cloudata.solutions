@@ -27,19 +27,20 @@ Unicode true
 !define ERROR_SERVICE_MARKED_FOR_DELETE 1072
 !define ERROR_SERVICE_EXISTS 1073
 !define ERROR_TIMEOUT 1460
+!define APP_NAME "Faro de Cloudata"
 Var WelcomeTitle
 Var WelcomeText
 Var WelcomeAction
-Name "NIDUVIA ${PRODUCT_VERSION}"
+Name "${APP_NAME} ${PRODUCT_VERSION}"
 OutFile "${OUTPUT_DIR}\Niduvia-Setup-${PRODUCT_VERSION}-win-x64.exe"
 InstallDir "$PROGRAMFILES64\Cloudata\Niduvia"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-BrandingText "NIDUVIA · Un producto de Cloudata"
+BrandingText "FARO · Cloudata"
 VIProductVersion "${PRODUCT_VERSION}.0"
-VIAddVersionKey /LANG=3082 "ProductName" "NIDUVIA"
+VIAddVersionKey /LANG=3082 "ProductName" "${APP_NAME}"
 VIAddVersionKey /LANG=3082 "CompanyName" "Cloudata"
-VIAddVersionKey /LANG=3082 "FileDescription" "Instalador de control parental NIDUVIA"
+VIAddVersionKey /LANG=3082 "FileDescription" "Instalador de ${APP_NAME}"
 VIAddVersionKey /LANG=3082 "FileVersion" "${PRODUCT_VERSION}.0"
 VIAddVersionKey /LANG=3082 "LegalCopyright" "Cloudata"
 !define MUI_ABORTWARNING
@@ -55,7 +56,7 @@ VIAddVersionKey /LANG=3082 "LegalCopyright" "Cloudata"
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Niduvia.exe"
 !define MUI_FINISHPAGE_RUN_PARAMETERS "--configure"
-!define MUI_FINISHPAGE_RUN_TEXT "Abrir el asistente de vinculación"
+!define MUI_FINISHPAGE_RUN_TEXT "Abrir ${APP_NAME}"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -63,25 +64,25 @@ VIAddVersionKey /LANG=3082 "LegalCopyright" "Cloudata"
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Esta edición de NIDUVIA requiere Windows de 64 bits."
+    MessageBox MB_ICONSTOP "Esta edición de ${APP_NAME} requiere Windows de 64 bits."
     Abort
   ${EndIf}
   SetRegView 64
   ; Keep the LocalSystem executable under the protected Program Files directory.
   StrCpy $INSTDIR "$PROGRAMFILES64\Cloudata\Niduvia"
-  StrCpy $WelcomeTitle "Instalar NIDUVIA"
+  StrCpy $WelcomeTitle "Instalar ${APP_NAME}"
   StrCpy $WelcomeAction "Instalar"
-  StrCpy $WelcomeText "Instalaremos NIDUVIA ${PRODUCT_VERSION} para Windows 11.$\r$\n$\r$\nElige la cuenta Windows de tu hijo, estándar o administradora, y genera un código de vinculación en el panel familiar.$\r$\n$\r$\nLos controles comenzarán después de vincular el equipo."
+  StrCpy $WelcomeText "Instalaremos ${APP_NAME} ${PRODUCT_VERSION} para Windows 11.$\r$\n$\r$\nElige la cuenta Windows de tu hijo, estándar o administradora, y genera un código de vinculación en el panel familiar.$\r$\n$\r$\nLos controles comenzarán después de vincular el equipo."
   ${If} ${FileExists} "$INSTDIR\Niduvia.exe"
     ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia" "DisplayVersion"
     ${If} $0 == "${PRODUCT_VERSION}"
-      StrCpy $WelcomeTitle "Reparar NIDUVIA"
+      StrCpy $WelcomeTitle "Reparar ${APP_NAME}"
       StrCpy $WelcomeAction "Reparar"
-      StrCpy $WelcomeText "Volveremos a instalar los archivos de NIDUVIA ${PRODUCT_VERSION}. Conservaremos el vínculo y la configuración del equipo."
+      StrCpy $WelcomeText "Repararemos los archivos de ${APP_NAME} ${PRODUCT_VERSION}. Conservaremos el vínculo y la configuración del equipo."
     ${Else}
-      StrCpy $WelcomeTitle "Actualizar NIDUVIA"
+      StrCpy $WelcomeTitle "Actualizar a ${APP_NAME}"
       StrCpy $WelcomeAction "Actualizar"
-      StrCpy $WelcomeText "Instalaremos NIDUVIA ${PRODUCT_VERSION} sobre la instalación existente. Conservaremos el vínculo y la configuración del equipo."
+      StrCpy $WelcomeText "Instalaremos ${APP_NAME} ${PRODUCT_VERSION} sobre la instalación existente. Conservaremos el vínculo y la configuración del equipo."
     ${EndIf}
   ${EndIf}
 FunctionEnd
@@ -138,7 +139,7 @@ Function ${Prefix}StopNiduviaService
   ${EndIf}
   ${If} $0 != 0
     SetErrorLevel $0
-    MessageBox MB_ICONSTOP "No se pudo detener el servicio NIDUVIA. Código de Windows: $0" /SD IDOK
+    MessageBox MB_ICONSTOP "No se pudo detener el servicio de ${APP_NAME}. Código de Windows: $0" /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
@@ -153,7 +154,7 @@ Function RegisterNiduviaService
   System::Call "advapi32::OpenSCManagerW(p 0, p 0, i ${SC_MANAGER_CONNECT_AND_CREATE}) p.r2 ?e"
   Pop $0
   ${If} $2 != 0
-    System::Call 'advapi32::CreateServiceW(p r2, w "Niduvia", w "NIDUVIA - Protección familiar", i ${SERVICE_CHANGE_CONFIG}, i ${SERVICE_WIN32_OWN_PROCESS}, i ${SERVICE_AUTO_START}, i ${SERVICE_ERROR_NORMAL}, w r4, p 0, p 0, p 0, p 0, p 0) p.r3 ?e'
+    System::Call 'advapi32::CreateServiceW(p r2, w "Niduvia", w "${APP_NAME} - Protección familiar", i ${SERVICE_CHANGE_CONFIG}, i ${SERVICE_WIN32_OWN_PROCESS}, i ${SERVICE_AUTO_START}, i ${SERVICE_ERROR_NORMAL}, w r4, p 0, p 0, p 0, p 0, p 0) p.r3 ?e'
     Pop $0
     ${If} $3 != 0
       StrCpy $0 0
@@ -162,7 +163,7 @@ Function RegisterNiduviaService
       System::Call 'advapi32::OpenServiceW(p r2, w "Niduvia", i ${SERVICE_CHANGE_CONFIG}) p.r3 ?e'
       Pop $0
       ${If} $3 != 0
-        System::Call 'advapi32::ChangeServiceConfigW(p r3, i ${SERVICE_WIN32_OWN_PROCESS}, i ${SERVICE_AUTO_START}, i ${SERVICE_ERROR_NORMAL}, w r4, p 0, p 0, p 0, p 0, p 0, w "NIDUVIA - Protección familiar") i.r5 ?e'
+        System::Call 'advapi32::ChangeServiceConfigW(p r3, i ${SERVICE_WIN32_OWN_PROCESS}, i ${SERVICE_AUTO_START}, i ${SERVICE_ERROR_NORMAL}, w r4, p 0, p 0, p 0, p 0, p 0, w "${APP_NAME} - Protección familiar") i.r5 ?e'
         Pop $0
         ${If} $5 != 0
           StrCpy $0 0
@@ -174,12 +175,12 @@ Function RegisterNiduviaService
   ${EndIf}
   ${If} $0 != 0
     SetErrorLevel $0
-    MessageBox MB_ICONSTOP "No se pudo registrar el servicio NIDUVIA. Código de Windows: $0" /SD IDOK
+    MessageBox MB_ICONSTOP "No se pudo registrar el servicio de ${APP_NAME}. Código de Windows: $0" /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
 
-Section "NIDUVIA" SEC_MAIN
+Section "${APP_NAME}" SEC_MAIN
   SetRegView 64
   SetShellVarContext all
   Call StopNiduviaService
@@ -191,17 +192,19 @@ Section "NIDUVIA" SEC_MAIN
         nsExec::ExecToLog '"$SYSDIR\sc.exe" start Niduvia'
       ${EndIf}
       SetErrorLevel 1
-      MessageBox MB_ICONSTOP "No se pudieron cerrar las ventanas de NIDUVIA. Ciérralas y vuelve a instalar." /SD IDOK
+      MessageBox MB_ICONSTOP "No se pudieron cerrar las ventanas del aplicativo. Ciérralas y vuelve a ejecutar el instalador." /SD IDOK
       Abort
     ${EndIf}
   ${EndIf}
   SetOutPath "$INSTDIR"
   File /r "${APP_SOURCE}\*.*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateDirectory "$SMPROGRAMS\NIDUVIA"
-  CreateShortcut "$SMPROGRAMS\NIDUVIA\Configurar NIDUVIA.lnk" "$INSTDIR\Niduvia.exe" "--configure"
+  Delete "$SMPROGRAMS\NIDUVIA\Configurar NIDUVIA.lnk"
+  RMDir "$SMPROGRAMS\NIDUVIA"
+  CreateDirectory "$SMPROGRAMS\${APP_NAME}"
+  CreateShortcut "$SMPROGRAMS\${APP_NAME}\Configurar Faro.lnk" "$INSTDIR\Niduvia.exe" "--configure"
   WriteRegStr HKLM "Software\Cloudata\Niduvia" "InstallDir" "$INSTDIR"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia" "DisplayName" "NIDUVIA"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia" "DisplayName" "${APP_NAME}"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia" "DisplayVersion" "${PRODUCT_VERSION}"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia" "Publisher" "Cloudata"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -230,7 +233,7 @@ Section "Uninstall"
   ExecWait '"$INSTDIR\Niduvia.exe" --cleanup' $0
   ${If} $0 != 0
     SetErrorLevel 1
-    MessageBox MB_ICONSTOP "NIDUVIA no completó la limpieza de su configuración. Vuelve a ejecutar la desinstalación." /SD IDOK
+    MessageBox MB_ICONSTOP "${APP_NAME} no completó la limpieza de su configuración. Vuelve a ejecutar la desinstalación." /SD IDOK
     Abort
   ${EndIf}
   nsExec::ExecToStack '"$SYSDIR\sc.exe" delete Niduvia'
@@ -240,11 +243,11 @@ Section "Uninstall"
   ${AndIf} $0 != ${ERROR_SERVICE_DOES_NOT_EXIST}
   ${AndIf} $0 != ${ERROR_SERVICE_MARKED_FOR_DELETE}
     SetErrorLevel 1
-    MessageBox MB_ICONSTOP "No se pudo retirar el servicio NIDUVIA. Código de Windows: $0" /SD IDOK
+    MessageBox MB_ICONSTOP "No se pudo retirar el servicio de ${APP_NAME}. Código de Windows: $0" /SD IDOK
     Abort
   ${EndIf}
-  Delete "$SMPROGRAMS\NIDUVIA\Configurar NIDUVIA.lnk"
-  RMDir "$SMPROGRAMS\NIDUVIA"
+  Delete "$SMPROGRAMS\${APP_NAME}\Configurar Faro.lnk"
+  RMDir "$SMPROGRAMS\${APP_NAME}"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia"
   DeleteRegKey HKLM "Software\Cloudata\Niduvia"
   Delete /REBOOTOK "$INSTDIR\*.*"

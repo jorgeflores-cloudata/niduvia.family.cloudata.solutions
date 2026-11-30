@@ -39,7 +39,7 @@ class ProtectionService : Service(), LocationListener {
     @Volatile private var locationActive=false
     private var exemptPackages=setOf<String>()
     private val tick=object:Runnable { override fun run() {
-        runCatching { observe() }.onFailure { runCatching { store.edit { it.put("protection_error","No se pudo guardar o aplicar la protección. Abre Niduvia para revisarla.") } } }
+        runCatching { observe() }.onFailure { runCatching { store.edit { it.put("protection_error","No se pudo guardar o aplicar la protección. Abre Faro para revisarla.") } } }
         handler.postDelayed(this,1000)
     } }
 
@@ -62,7 +62,7 @@ class ProtectionService : Service(), LocationListener {
     private fun notification():Notification {
         val open=PendingIntent.getActivity(this,1,Intent(this,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this,"niduvia_protection").setSmallIcon(com.cloudata.niduvia.R.drawable.ic_niduvia)
-            .setContentTitle("Niduvia · protección familiar")
+            .setContentTitle("Faro · protección familiar")
             .setContentText("Horarios y límites activos según tus permisos. Toca para revisar.")
             .setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open).build()
     }
@@ -189,7 +189,7 @@ class ProtectionService : Service(), LocationListener {
             locationActive=true; store.edit { it.put("location_status","Ubicación activa con tu consentimiento.") }
         } catch(_:Exception) {
             runCatching { manager.removeUpdates(this) }; locationActive=false; runCatching { promote(false) }
-            store.edit { it.put("location_status","Abre Niduvia para activar la ubicación con los permisos actuales de Android.") }
+            store.edit { it.put("location_status","Abre Faro para activar la ubicación con los permisos actuales de Android.") }
         }
     }
     override fun onLocationChanged(location:Location) {

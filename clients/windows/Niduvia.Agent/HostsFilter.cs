@@ -29,7 +29,7 @@ internal static class HostsFilter
                     AddSafeSearch("restrict.youtube.com",["www.youtube.com","m.youtube.com","youtubei.googleapis.com","youtube.googleapis.com"]);
                 }
                 foreach(var conflict in rules.Keys.Where(k=>foreign.TryGetValue(k,out var address)&&address!=rules[k]).ToArray())
-                {rules.Remove(conflict);warnings.Add("Hay una entrada previa de hosts que impide aplicar todas las reglas de NIDUVIA.");}
+                {rules.Remove(conflict);warnings.Add("Hay una entrada previa de hosts que impide aplicar todas las reglas de Faro de Cloudata.");}
             }
             var next=HostsDocument.Replace(original,rules.OrderBy(x=>x.Key).Select(x=>x.Value+" "+x.Key),enabled);
             token.ThrowIfCancellationRequested();

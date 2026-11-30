@@ -36,7 +36,7 @@ class ApiClient(private val baseUrl: String, private val token: String = "") {
             if (status !in 200..299) {
                 val message = when(status) {
                     401 -> "El dispositivo fue desvinculado o su autorización venció."
-                    404 -> "No se encontró el servicio de Niduvia en esa dirección."
+                    404 -> "No se encontró el servicio de Faro en esa dirección."
                     409,410 -> "El código ya fue usado o ha vencido. Genera otro en el panel familiar."
                     429 -> "Demasiados intentos. Espera unos minutos y vuelve a intentar."
                     422 -> "Revisa el código y los datos ingresados."

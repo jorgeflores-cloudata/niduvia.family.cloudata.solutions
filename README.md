@@ -1,4 +1,4 @@
-# NIDUVIA
+# FARO de Cloudata
 
 Control parental de Cloudata para Windows 11 y Android, administrado desde **https://family.cloudata.solutions/niduvia/**.
 
@@ -8,7 +8,7 @@ Primera versión para un piloto familiar. El producto tiene aplicación, base de
 
 1. Activa la cuenta del adulto mediante el enlace de configuración inicial generado por el administrador del servidor.
 2. Crea un perfil por hijo o hija y configura tiempo diario, descanso, aplicaciones y navegación.
-3. Abre **Instalar Niduvia**, descarga el instalador correspondiente y genera un código de vinculación.
+3. Abre **Instalar Faro**, descarga el instalador correspondiente y genera un código de vinculación.
 4. Instala el aplicativo en el equipo del menor. En Windows, elige expresamente su cuenta estándar o administradora. En Android, completa el asistente de permisos.
 5. Comprueba en **Dispositivos** la conexión, los permisos y la versión de reglas aplicada.
 
@@ -22,6 +22,8 @@ Los archivos y sus SHA-256 se publican en [GitHub Releases](https://github.com/j
 - **Android 8 o posterior:** `Niduvia-1.0.2-android-pilot.apk`. APK firmado para el piloto con certificado de desarrollo e identificador `com.cloudata.niduvia.debug`.
 
 Desde la aplicación, pulsa **Buscar actualizaciones** para abrir la descarga oficial de una versión más reciente. Ejecuta el instalador o APK sobre la instalación existente y acepta **Actualizar**. El vínculo y la configuración local se conservan.
+
+Faro de Cloudata es el nuevo nombre visible de Niduvia. Los archivos de descarga conservan sus nombres técnicos para que el canal de actualización reconozca las versiones.
 
 La versión Android de distribución (`com.cloudata.niduvia`) necesita una clave de firma definitiva y revisión para las tiendas. No se debe instalar un APK unsigned. No se han validado todavía los controles en dispositivos físicos de todas las versiones y fabricantes.
 

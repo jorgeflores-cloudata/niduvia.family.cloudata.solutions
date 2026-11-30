@@ -47,7 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         engine.dispose()
 
-    app = FastAPI(title="NIDUVIA", version=__version__, lifespan=lifespan,
+    app = FastAPI(title="Faro de Cloudata", version=__version__, lifespan=lifespan,
                   docs_url=f"{API}/docs" if settings.environment != "production" else None,
                   redoc_url=None, openapi_url=f"{API}/openapi.json" if settings.environment != "production" else None)
     app.state.settings, app.state.engine, app.state.session_factory = settings,engine,make_session
@@ -256,7 +256,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         owned(db,Child,identifier,user.family_id)
         control_host = urlsplit(settings.public_url).hostname
         if any(control_host == d or control_host.endswith("." + d) for d in data.blocked_domains):
-            raise HTTPException(422,"No puedes bloquear el servidor de administración de Niduvia")
+            raise HTTPException(422,"No puedes bloquear el servidor de administración de Faro")
         policy = db.scalar(select(Policy).where(Policy.child_id==identifier).with_for_update())
         if data.version is not None and data.version != policy.version:
             raise HTTPException(409,"La regla cambió en otra sesión. Actualiza y vuelve a intentar.")

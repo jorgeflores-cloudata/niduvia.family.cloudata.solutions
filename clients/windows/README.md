@@ -1,16 +1,19 @@
-# NIDUVIA para Windows 11
+# Faro de Cloudata para Windows 11
 
-Cliente nativo 1.0.3, C# y .NET 10. El instalador incluye el runtime y no requiere instalar .NET en el equipo familiar. La interfaz usa el azul `#3157d5` de Cloudata.
+Cliente nativo 1.0.3, C# y .NET 10. La interfaz muestra la marca **FARO** y el nombre **Faro de Cloudata**, con el azul `#3157d5` de Cloudata. El instalador incluye el runtime y no requiere instalar .NET en el equipo familiar.
+
+La actualización desde Niduvia conserva el vínculo y las reglas. Para mantener esa compatibilidad, el ejecutable, el identificador del servicio, la carpeta de datos, las rutas del panel y los archivos descargables mantienen sus nombres técnicos anteriores.
 
 ## Instalar y vincular
 
 1. Iniciar sesión una vez con la cuenta Windows del menor, estándar o administradora, para que aparezca en el asistente.
-2. Ejecutar `Niduvia-Setup-1.0.3-win-x64.exe` con permisos de administrador. Si NIDUVIA ya está instalado, pulsa **Actualizar** para conservar el vínculo y la configuración. Si el instalador 1.0.0 se detuvo con el código 1639, cierra esa ventana y ejecuta el nuevo instalador encima de la instalación parcial.
+2. Ejecutar `Niduvia-Setup-1.0.3-win-x64.exe` con permisos de administrador. Si Faro de Cloudata o la versión anterior de Niduvia ya está instalado, pulsa **Actualizar** para conservar el vínculo y la configuración. Si el instalador 1.0.0 se detuvo con el código 1639, cierra esa ventana y ejecuta el nuevo instalador encima de la instalación parcial.
 3. En `https://family.cloudata.solutions/niduvia`, crear el perfil del menor y obtener un código para Windows.
 4. En el asistente, seleccionar expresamente la cuenta Windows del menor, confirmar la elección e introducir el código. Si acabas de crear la cuenta, pulsa **Actualizar cuentas y estado**.
 
-En **Configurar NIDUVIA**, usa **Buscar actualizaciones** para consultar y abrir la descarga oficial de una versión nueva. Windows solicita permisos de administrador al ejecutar el instalador.
-5. Iniciar sesión en la cuenta del menor. Aparecerá el icono de NIDUVIA con el tiempo disponible y la opción de solicitar tiempo adicional.
+5. Iniciar sesión en la cuenta del menor. Aparecerá el icono de Faro de Cloudata con el tiempo disponible y la opción de solicitar tiempo adicional.
+
+En **Configurar Faro de Cloudata**, usa **Buscar actualizaciones** para consultar y abrir la descarga oficial de una versión nueva. Windows solicita permisos de administrador al ejecutar el instalador.
 
 El panel muestra última conexión, permisos e identificación de la versión aplicada. Un cambio guardado en el panel puede tardar hasta aproximadamente 25 segundos en sincronizarse; sin Internet se mantienen las últimas reglas locales.
 
@@ -28,16 +31,16 @@ El panel muestra última conexión, permisos e identificación de la versión ap
 - Filtrado de dominios exactos mediante un bloque identificable en `hosts`, con precedencia de la lista permitida. SafeSearch de Google/Bing y modo restringido de YouTube mediante sus destinos DNS.
 - Estado protegido con DPAPI de máquina y ACL restringida a SYSTEM y Administradores en `%ProgramData%\Niduvia`. El usuario infantil no recibe el token de API.
 - Comunicación local por named pipe que comprueba SID, privilegios de administrador y ruta del ejecutable; solo el administrador puede vincular o desvincular.
-- Desinstalación administrada que retira únicamente el bloque de hosts de NIDUVIA y sus credenciales locales.
+- Desinstalación administrada que retira únicamente el bloque de hosts de Faro de Cloudata y sus credenciales locales.
 - Escritura atómica de hosts, preservación de comentarios y entradas externas, detección de conflictos y reintento periódico si falla la resolución de SafeSearch.
 
 ## Alcance de protección
 
 El filtrado con `hosts` es una protección básica de dominios exactos. No inspecciona HTTPS, no reconoce todos los subdominios y puede ser evadido por VPN, proxies, acceso por IP o cambios de red. Las categorías complementan las reglas con las listas de dominios resueltas por el servidor; no constituyen una clasificación de toda la web. No se capturan mensajes, contraseñas, pulsaciones, audio ni vídeo.
 
-El archivo hosts es global a Windows. Por eso NIDUVIA aplica ese filtro únicamente mientras está activa la cuenta infantil y no hay otra sesión de usuario activa. Al cambiar a una cuenta adulta se retiran esas reglas; el panel informa `hosts_filter=false`. Los límites de aplicaciones siguen siendo específicos de la cuenta infantil.
+El archivo hosts es global a Windows. Por eso Faro de Cloudata aplica ese filtro únicamente mientras está activa la cuenta infantil y no hay otra sesión de usuario activa. Al cambiar a una cuenta adulta se retiran esas reglas; el panel informa `hosts_filter=false`. Los límites de aplicaciones siguen siendo específicos de la cuenta infantil.
 
-Una cuenta supervisada con permisos de administrador conserva la capacidad de cambiar la configuración de Windows y de modificar o desinstalar NIDUVIA. Los controles se aplican a la sesión de la cuenta vinculada mientras el servicio está activo.
+Una cuenta supervisada con permisos de administrador conserva la capacidad de cambiar la configuración de Windows y de modificar o desinstalar Faro de Cloudata. Los controles se aplican a la sesión de la cuenta vinculada mientras el servicio está activo.
 
 ## Compilar y probar
 

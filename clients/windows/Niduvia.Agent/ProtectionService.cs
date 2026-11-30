@@ -53,7 +53,7 @@ internal sealed class ProtectionService:ServiceBase
     {
         if(!storageReady)throw new InvalidOperationException("La configuración dañada requiere volver a vincular o desvincular expresamente el equipo.");
         try{persist(state);state.StorageError="";lastSave=DateTimeOffset.UtcNow;}
-        catch{state.StorageError="No se pudo guardar el estado local. Revisa el espacio y los permisos de NIDUVIA.";throw;}
+        catch{state.StorageError="No se pudo guardar el estado local. Revisa el espacio y los permisos de Faro de Cloudata.";throw;}
     }
     private async Task Listen(CancellationToken token)
     {
@@ -131,7 +131,7 @@ internal sealed class ProtectionService:ServiceBase
             }
             catch(Exception e)
             {
-                var message=e is HttpRequestException {StatusCode:null} or OperationCanceledException?"No se pudo contactar con Niduvia. Revisa la conexión e inténtalo de nuevo.":e.Message;
+                var message=e is HttpRequestException {StatusCode:null} or OperationCanceledException?"No se pudo contactar con Faro de Cloudata. Revisa la conexión e inténtalo de nuevo.":e.Message;
                 try{await writer.WriteLineAsync(JsonSerializer.Serialize(new{error=message},JsonDefaults.Options));}catch{}
             }
         }
@@ -192,7 +192,7 @@ internal sealed class ProtectionService:ServiceBase
             HttpStatusCode.Forbidden when context=="enroll"=>"El código es inválido, ya se utilizó o caducó. Genera uno nuevo para Windows.",
             HttpStatusCode.Conflict=>"La solicitud entra en conflicto con la configuración actual. Revisa el panel familiar.",
             HttpStatusCode.TooManyRequests=>"Se alcanzó el límite de solicitudes. Espera antes de volver a intentarlo.",
-            HttpStatusCode.UnprocessableEntity=>"Los datos enviados no tienen el formato esperado. Actualiza NIDUVIA y revisa la configuración.",
+            HttpStatusCode.UnprocessableEntity=>"Los datos enviados no tienen el formato esperado. Actualiza Faro de Cloudata y revisa la configuración.",
             _=>$"El servidor rechazó la solicitud ({(int)response.StatusCode})."
         };
         throw new HttpRequestException(text,null,response.StatusCode);

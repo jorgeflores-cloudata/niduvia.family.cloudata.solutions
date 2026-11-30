@@ -1,14 +1,18 @@
 # Actualizaciones manuales de Android 1.0.2
 
+Esta versión presenta la marca **Faro de Cloudata**. El nombre visible cambia a Faro, mientras que los identificadores de Android, el certificado, el almacenamiento, las direcciones de servicio y los nombres de los APK del canal piloto se conservan para actualizar sin perder la vinculación.
+
 El botón **Buscar actualizaciones** está disponible antes y después de vincular el teléfono. La consulta se realiza sólo al pulsarlo, mediante HTTPS al canal fijo:
 
 `https://api.github.com/repos/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases?per_page=15`
+
+El botón se incorpora en 1.0.2. Quien tenga 1.0.0 o 1.0.1 debe descargar esta primera actualización desde el panel o la publicación oficial e instalarla encima, sin desinstalar. A partir de ahí podrá comprobar las siguientes versiones desde la aplicación.
 
 La búsqueda incluye publicaciones marcadas como prerelease, descarta borradores y exige tags `vX.Y.Z`. Selecciona la versión numérica mayor del asset `Niduvia-X.Y.Z-android-pilot.apk` que supere la versión instalada. La versión del producto en el tag puede ser distinta de la versión del APK. Se descartan artefactos Windows, APK sin firmar, archivos de otros productos y enlaces que no coincidan con el repositorio oficial.
 
 ## Actualizar conservando la vinculación
 
-1. Abre Niduvia y pulsa **Buscar actualizaciones**.
+1. Abre Faro y pulsa **Buscar actualizaciones**.
 2. Si hay una versión nueva, revisa el aviso y pulsa **Abrir descarga**.
 3. El navegador abre el archivo en GitHub. La aplicación no lo descarga automáticamente.
 4. Abre el APK descargado y confirma **Actualizar** en Android. No desinstales antes la versión actual.

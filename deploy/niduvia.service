@@ -1,5 +1,5 @@
 [Unit]
-Description=Niduvia family control panel and device API
+Description=Faro de Cloudata family control panel and device API
 After=network-online.target postgresql.service
 Wants=network-online.target
 

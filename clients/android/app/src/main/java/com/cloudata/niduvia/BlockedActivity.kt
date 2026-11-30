@@ -16,7 +16,7 @@ class BlockedActivity:Activity() {
         super.onCreate(state)
         val p=(resources.displayMetrics.density*28).toInt()
         val layout=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(p,p*2,p,p); setBackgroundColor(MainActivity.SOFT) }
-        layout.addView(TextView(this).apply { text="NIDUVIA"; textSize=30f; setTextColor(MainActivity.BLUE); setTypeface(typeface,Typeface.BOLD) })
+        layout.addView(TextView(this).apply { text="FARO"; textSize=30f; setTextColor(MainActivity.BLUE); setTypeface(typeface,Typeface.BOLD) })
         layout.addView(TextView(this).apply { text="Un momento para otra cosa"; textSize=24f; setTextColor(MainActivity.INK); setPadding(0,p,0,p) })
         reasonText=TextView(this).apply { text=intent.getStringExtra("reason") ?: ProtectionState.blockedReason; textSize=18f; setTextColor(MainActivity.MUTED) }
         layout.addView(reasonText)

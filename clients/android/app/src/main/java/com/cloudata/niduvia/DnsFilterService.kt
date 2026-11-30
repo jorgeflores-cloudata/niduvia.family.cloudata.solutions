@@ -39,11 +39,11 @@ class DnsFilterService:VpnService() {
         val manager=getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("niduvia_dns","Filtro de sitios",NotificationManager.IMPORTANCE_LOW))
         val open=PendingIntent.getActivity(this,2,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val note=Notification.Builder(this,"niduvia_dns").setSmallIcon(R.drawable.ic_niduvia).setContentTitle("Niduvia · filtro DNS local")
+        val note=Notification.Builder(this,"niduvia_dns").setSmallIcon(R.drawable.ic_niduvia).setContentTitle("Faro · filtro DNS local")
             .setContentText("Filtra dominios según las reglas de tu familia. No inspecciona mensajes.").setContentIntent(open).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE).build()
         if(Build.VERSION.SDK_INT>=34) startForeground(101,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(101,note)
         try {
-            val builder=Builder().setSession("Niduvia · filtro familiar").setMtu(32767).addAddress("10.111.0.2",32).addDnsServer("10.111.0.1").addRoute("10.111.0.1",32).setBlocking(true)
+            val builder=Builder().setSession("Faro · filtro familiar").setMtu(32767).addAddress("10.111.0.2",32).addDnsServer("10.111.0.1").addRoute("10.111.0.1",32).setBlocking(true)
             builder.addDisallowedApplication(packageName) // Parent API and recovery never route through our DNS tunnel.
             tunnel=builder.establish() ?: throw IllegalStateException("Android no autorizó el filtro VPN.")
             active=true; current=this

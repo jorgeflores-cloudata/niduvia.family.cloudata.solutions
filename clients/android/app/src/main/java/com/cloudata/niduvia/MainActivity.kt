@@ -83,8 +83,8 @@ class MainActivity : Activity() {
     }
     private fun header(subtitle: String) {
         page.removeAllViews(); status=null; details=null; permissionDetails=null; updateButton=null; updateStatus=null
-        text("NIDUVIA",32f,BLUE,true)
-        text("Un producto de Cloudata · ${BuildConfig.VERSION_NAME}",12f,MUTED)
+        text("FARO",32f,BLUE,true)
+        text("Faro de Cloudata · ${BuildConfig.VERSION_NAME}",12f,MUTED)
         text(subtitle,22f,INK,true)
     }
     private fun renderEnrollment() {
@@ -140,13 +140,13 @@ class MainActivity : Activity() {
         button("2. Permitir acceso al uso",p) { openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) }
         button("3. Activar protección de aplicaciones",p) {
             AlertDialog.Builder(this).setTitle("Protección de aplicaciones")
-                .setMessage("Niduvia usa Accesibilidad únicamente para identificar el nombre de la app visible y volver a Inicio cuando tu familia la restringe. No obtiene el contenido de la pantalla ni puede leer mensajes, contraseñas o pulsaciones. Activa ‘Niduvia’ en la siguiente pantalla.")
+                .setMessage("Faro usa Accesibilidad únicamente para identificar el nombre de la app visible y volver a Inicio cuando tu familia la restringe. No obtiene el contenido de la pantalla ni puede leer mensajes, contraseñas o pulsaciones. Activa ‘Faro de Cloudata’ en la siguiente pantalla.")
                 .setNegativeButton("Ahora no",null).setPositiveButton("Revisar permiso") { _,_->openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }.show()
         }
         button("Configurar filtro de sitios",p) { vpnDialog() }
         button("Configurar ubicación opcional",p) { locationDialog() }
         text("Puedes abrir Ajustes para revisar los permisos. Sin ellos, algunas funciones no podrán proteger este dispositivo. Android puede limitar la actividad en segundo plano según el fabricante.",13f,MUTED,false,p)
-        button("Ver Niduvia para padres") { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://family.cloudata.solutions/niduvia"))) }
+        button("Ver Faro para padres") { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://family.cloudata.solutions/niduvia"))) }
         text("La protección usa las últimas reglas recibidas cuando no hay conexión. La ubicación sólo se comparte con tu permiso y si tu familia la habilita.",13f,MUTED)
         addUpdateControls()
         refreshStatus()
@@ -169,11 +169,11 @@ class MainActivity : Activity() {
                 updateButton?.isEnabled=true
                 result.onFailure { updateStatus?.text=it.message?.take(250) ?: "No se pudieron buscar actualizaciones. Revisa tu conexión e inténtalo de nuevo." }
                 result.onSuccess { update ->
-                    if(update==null) updateStatus?.text="Niduvia está actualizada. No hay un APK más reciente en el canal oficial."
+                    if(update==null) updateStatus?.text="Faro está actualizado. No hay un APK más reciente en el canal oficial."
                     else {
                         updateStatus?.text="Nueva versión disponible: ${update.version}"
-                        AlertDialog.Builder(this).setTitle("Niduvia ${update.version} disponible")
-                            .setMessage("Se abrirá la descarga oficial de GitHub. Abre el APK descargado y confirma ‘Actualizar’ en Android. No desinstales Niduvia: instalar encima conserva el vínculo y la configuración. Android comprobará que la firma sea compatible. La descarga y la instalación requieren tu acción.")
+                        AlertDialog.Builder(this).setTitle("Faro ${update.version} disponible")
+                            .setMessage("Se abrirá la descarga oficial de GitHub. Abre el APK descargado y confirma ‘Actualizar’ en Android. No desinstales Faro: instalar encima conserva el vínculo y la configuración. Android comprobará que la firma sea compatible. La descarga y la instalación requieren tu acción.")
                             .setNegativeButton("Ahora no",null).setPositiveButton("Abrir descarga") { _,_->
                                 try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(update.downloadUrl))) }
                                 catch(_:Exception) { updateStatus?.text="No hay un navegador disponible para abrir la descarga oficial." }
@@ -217,7 +217,7 @@ class MainActivity : Activity() {
     private fun askNotificationPermission() { if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),200) }
     private fun startProtection() {
         try { startForegroundService(Intent(this,ProtectionService::class.java)); if(store.read().optBoolean("vpn_consent") && VpnService.prepare(this)==null) startForegroundService(Intent(this,DnsFilterService::class.java)) }
-        catch(e:Exception) { Toast.makeText(this,"Abre Niduvia para activar la protección: ${e.message?.take(120)}",Toast.LENGTH_LONG).show() }
+        catch(e:Exception) { Toast.makeText(this,"Abre Faro para activar la protección: ${e.message?.take(120)}",Toast.LENGTH_LONG).show() }
     }
     private fun extraTimeDialog() {
         val reason=EditText(this).apply { hint="Cuéntale a tu familia para qué lo necesitas"; maxLines=3 }
@@ -244,7 +244,7 @@ class MainActivity : Activity() {
     }
     private fun vpnDialog() {
         AlertDialog.Builder(this).setTitle("Filtro local de sitios")
-            .setMessage("Niduvia crea una conexión VPN local para filtrar consultas DNS. Las consultas permitidas se resuelven con Cloudflare (1.1.1.1). No envía todo tu tráfico a un servidor ni inspecciona páginas HTTPS. Las apps con DNS propio, DNS privado o VPN adicional pueden evitar este filtro. Android admite una VPN a la vez.")
+            .setMessage("Faro crea una conexión VPN local para filtrar consultas DNS. Las consultas permitidas se resuelven con Cloudflare (1.1.1.1). No envía todo tu tráfico a un servidor ni inspecciona páginas HTTPS. Las apps con DNS propio, DNS privado o VPN adicional pueden evitar este filtro. Android admite una VPN a la vez.")
             .setNeutralButton("Desactivar") { _,_-> store.edit { it.put("vpn_consent",false) }; stopService(Intent(this,DnsFilterService::class.java)); refreshStatus() }
             .setNegativeButton("Ahora no",null).setPositiveButton("Activar filtro") { _,_->
                 val intent=VpnService.prepare(this)
@@ -255,7 +255,7 @@ class MainActivity : Activity() {
         if(!store.enrolled()) return
         store.edit { it.put("vpn_consent",true) }
         try { startForegroundService(Intent(this,DnsFilterService::class.java)) }
-        catch(_:Exception) { store.edit { it.put("vpn_error","No se pudo iniciar el filtro. Abre de nuevo Niduvia e inténtalo.") } }
+        catch(_:Exception) { store.edit { it.put("vpn_error","No se pudo iniciar el filtro. Abre de nuevo Faro e inténtalo.") } }
         refreshStatus()
     }
     @Deprecated("Activity callback retained for platform-only Android client")

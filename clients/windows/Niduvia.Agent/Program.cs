@@ -5,6 +5,8 @@ namespace Niduvia.Agent;
 
 internal static class Program
 {
+    internal const string ProductName="Faro de Cloudata";
+    internal const string Wordmark="FARO";
     internal static string Version { get; } = typeof(Program).Assembly.GetName().Version!.ToString(3);
 
     [STAThread]
@@ -14,7 +16,7 @@ internal static class Program
         if(args.Contains("--cleanup"))
         {
             if(!Native.IsAdministrator())return 5;
-            return RunCleanup(()=>{if(CloseUserInterfaces()!=0)throw new IOException("No se pudieron cerrar todas las ventanas NIDUVIA.");},HostsFilter.Clear,ProtectedStore.Delete,e=>Console.Error.WriteLine(e.Message));
+            return RunCleanup(()=>{if(CloseUserInterfaces()!=0)throw new IOException("No se pudieron cerrar todas las ventanas de Faro de Cloudata.");},HostsFilter.Clear,ProtectedStore.Delete,e=>Console.Error.WriteLine(e.Message));
         }
         if(args.Contains("--close-ui"))return Native.IsAdministrator()?CloseUserInterfaces():5;
         if(args.Contains("--diagnostics"))

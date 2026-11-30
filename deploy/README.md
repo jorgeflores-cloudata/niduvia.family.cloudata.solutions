@@ -1,10 +1,10 @@
-# Despliegue de Niduvia en una VM existente
+# Despliegue de Faro de Cloudata en una VM existente
 
 El despliegue utiliza Python 3.11+, PostgreSQL local y Nginx existentes. Mantiene la aplicación separada de otros productos y utiliza `/niduvia` como prefijo completo, incluido el inicio de sesión y los recursos estáticos.
 
 ## Recursos propios
 
-- Código versionado: `/opt/niduvia/releases/1.0.2`.
+- Código versionado: `/opt/niduvia/releases/1.0.3`.
 - Enlace de versión activa: `/opt/niduvia/current`.
 - Servicio: `niduvia.service`, usuario del sistema `niduvia`, puerto local `8041`.
 - Configuración secreta: `/etc/niduvia/niduvia.env`, permisos `0640`.

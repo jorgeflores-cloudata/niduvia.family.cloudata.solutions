@@ -10,6 +10,10 @@ $installDirectory = Join-Path $env:ProgramFiles 'Cloudata\Niduvia'
 $agent = Join-Path $installDirectory 'Niduvia.exe'
 $uninstaller = Join-Path $installDirectory 'Uninstall.exe'
 $stateFile = Join-Path $env:ProgramData 'Niduvia\agent-state.bin'
+$commonPrograms = [Environment]::GetFolderPath('CommonPrograms')
+$faroShortcut = Join-Path $commonPrograms 'Faro de Cloudata\Configurar Faro.lnk'
+$legacyShortcut = Join-Path $commonPrograms 'NIDUVIA\Configurar NIDUVIA.lnk'
+$uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia'
 $expectedImagePath = '"' + $agent + '" --service'
 $baselineVersion = '1.0.2'
 $baselineHash = 'edeab130e1ddb4ee16224e48beed17de763f4a7cfd5862ebc7b4199a30bf9ec8'
@@ -64,6 +68,12 @@ function Install-AndCheck([string]$Package, [string]$Version) {
     }
     if (!(Test-Path -LiteralPath $uninstaller)) { throw 'The uninstaller is missing.' }
     if ($Version -eq $artifact.version) {
+        if ($config.DisplayName -notlike 'Faro de Cloudata -*' -or (Get-ItemPropertyValue $uninstallKey DisplayName) -ne 'Faro de Cloudata') {
+            throw 'The service or installation does not show the new brand.'
+        }
+        if (!(Test-Path -LiteralPath $faroShortcut) -or (Test-Path -LiteralPath $legacyShortcut)) {
+            throw 'The Start menu did not migrate to Configurar Faro.'
+        }
         Assert-NiduviaIcon $uninstaller
         $diagnostics = Join-Path $env:RUNNER_TEMP 'niduvia-diagnostics.json'
         $probe = Start-Process -FilePath $agent -ArgumentList '--diagnostics' -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $diagnostics
@@ -83,7 +93,7 @@ function Uninstall-AndCheck {
         $service = Get-Service -Name Niduvia -ErrorAction SilentlyContinue
         if ($service) { $service.Dispose() }
         $agentPresent = Test-Path -LiteralPath $agent
-        $uninstallKeyPresent = Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia'
+        $uninstallKeyPresent = Test-Path $uninstallKey
         $statePresent = Test-Path -LiteralPath $stateFile
         if (!$service -and !$agentPresent -and !$uninstallKeyPresent -and !$statePresent) { break }
         Start-Sleep -Milliseconds 250
@@ -102,6 +112,7 @@ function Read-LocalState {
 
 try {
     Assert-NiduviaIcon $installer
+    if ((Get-Item -LiteralPath $installer).VersionInfo.ProductName -ne 'Faro de Cloudata') { throw 'The installer has the wrong product name.' }
     Install-AndCheck $installer $artifact.version
     Install-AndCheck $installer $artifact.version
     Uninstall-AndCheck

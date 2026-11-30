@@ -30,10 +30,10 @@ internal sealed class ManagementForm:Form
     private List<UserAccount> users=[];
     public ManagementForm()
     {
-        Text="NIDUVIA · Configuración familiar";Icon=Theme.AppIcon();Size=new Size(610,690);MinimumSize=new Size(570,630);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.White;Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;
+        Text=$"{Program.ProductName} · Configuración familiar";Icon=Theme.AppIcon();Size=new Size(610,690);MinimumSize=new Size(570,630);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.White;Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;
         var content=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new Padding(28)};
         Controls.Add(content);
-        var brand=Theme.Label("NIDUVIA",26,true);brand.ForeColor=Theme.Primary;content.Controls.Add(brand);content.Controls.Add(Theme.Label($"Cuidado digital para tu familia · versión {Program.Version}"));
+        var brand=Theme.Label(Program.Wordmark,26,true);brand.ForeColor=Theme.Primary;content.Controls.Add(brand);content.Controls.Add(Theme.Label($"de Cloudata · Cuidado digital familiar · versión {Program.Version}"));
         content.Controls.Add(new Label{Height=15});
         content.Controls.Add(Theme.Label("1. Elige la cuenta Windows de tu hijo",13,true));
         content.Controls.Add(new Label{Text="Puedes vincular una cuenta estándar o administradora. Inicia sesión una vez en ella para que aparezca aquí.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted});
@@ -43,8 +43,8 @@ internal sealed class ManagementForm:Form
             confirmed.Checked=false;
             var account=accounts.SelectedItem as UserAccount;
             accountWarning.Text=account?.IsAdministrator==true
-                ? "Esta cuenta conserva sus permisos de administrador y puede modificar o desinstalar NIDUVIA."
-                : "El tipo de esta cuenta no se pudo identificar. Si tiene permisos de administrador, puede modificar o desinstalar NIDUVIA.";
+                ? "Esta cuenta conserva sus permisos de administrador y puede modificar o desinstalar Faro de Cloudata."
+                : "El tipo de esta cuenta no se pudo identificar. Si tiene permisos de administrador, puede modificar o desinstalar Faro de Cloudata.";
             accountWarning.Visible=account!=null&&account.IsAdministrator!=false;
         };
         content.Controls.Add(Theme.Label("2. Obtén el código en el panel familiar",13,true));
@@ -53,8 +53,8 @@ internal sealed class ManagementForm:Form
         content.Controls.Add(Theme.Label("Dirección del panel"));content.Controls.Add(server);
         content.Controls.Add(Theme.Label("Código de vinculación"));content.Controls.Add(code);content.Controls.Add(pair);
         content.Controls.Add(new Label{Height=8});result.MaximumSize=new Size(500,0);content.Controls.Add(result);
-        var actions=new FlowLayoutPanel{Width=510,Height=62};var refresh=Theme.Button("Actualizar cuentas y estado");refresh.Click+=async(_,_)=>{ReloadAccounts();await RefreshStatus();};var disconnect=Theme.Button("Desvincular");disconnect.BackColor=ColorTranslator.FromHtml("#b42318");disconnect.Click+=async(_,_)=>{if(MessageBox.Show(this,"Se retirarán las reglas de este equipo y sus credenciales locales. ¿Desvincular?","NIDUVIA",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;try{await PipeClient.Send(new{action="disconnect"});await RefreshStatus();}catch(Exception e){ShowError(e);}};actions.Controls.Add(refresh);actions.Controls.Add(disconnect);content.Controls.Add(actions);
-        content.Controls.Add(new Label{Text="Niduvia es visible y supervisa la cuenta elegida. El filtro web se activa cuando esa es la única cuenta con sesión activa.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted,Font=new Font("Segoe UI",9)});
+        var actions=new FlowLayoutPanel{Width=510,Height=62};var refresh=Theme.Button("Actualizar cuentas y estado");refresh.Click+=async(_,_)=>{ReloadAccounts();await RefreshStatus();};var disconnect=Theme.Button("Desvincular");disconnect.BackColor=ColorTranslator.FromHtml("#b42318");disconnect.Click+=async(_,_)=>{if(MessageBox.Show(this,"Se retirarán las reglas de este equipo y sus credenciales locales. ¿Desvincular?",Program.ProductName,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;try{await PipeClient.Send(new{action="disconnect"});await RefreshStatus();}catch(Exception e){ShowError(e);}};actions.Controls.Add(refresh);actions.Controls.Add(disconnect);content.Controls.Add(actions);
+        content.Controls.Add(new Label{Text="Faro de Cloudata es visible y supervisa la cuenta elegida. El filtro web se activa cuando esa es la única cuenta con sesión activa.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted,Font=new Font("Segoe UI",9)});
         content.Controls.Add(checkUpdates);updateStatus.MaximumSize=new Size(500,0);content.Controls.Add(updateStatus);
         checkUpdates.Click+=async(_,_)=>await CheckUpdates();
         FormClosed+=(_,_)=>{updateCancellation.Cancel();updateCancellation.Dispose();};
@@ -68,7 +68,7 @@ internal sealed class ManagementForm:Form
             try
             {
                 Process.Start(new ProcessStartInfo(availableUpdate.DownloadUri.AbsoluteUri){UseShellExecute=true});
-                updateStatus.Text="Descarga abierta en el navegador. Ejecuta el instalador para actualizar NIDUVIA en este equipo.";
+                updateStatus.Text="Descarga abierta en el navegador. Ejecuta el instalador para actualizar Faro de Cloudata en este equipo.";
             }
             catch{updateStatus.ForeColor=ColorTranslator.FromHtml("#b42318");updateStatus.Text="No se pudo abrir el navegador. Inténtalo de nuevo.";}
             return;
@@ -111,7 +111,7 @@ internal sealed class ManagementForm:Form
             }
             else {result.ForeColor=Theme.Muted;result.Text="Servicio instalado. Completa los pasos para vincular este equipo.";}
         }
-        catch{result.ForeColor=ColorTranslator.FromHtml("#b42318");result.Text="El servicio de protección no responde. Instala NIDUVIA con el instalador o reinicia el servicio NIDUVIA desde Servicios de Windows.";}
+        catch{result.ForeColor=ColorTranslator.FromHtml("#b42318");result.Text="El servicio de protección no responde. Instala Faro de Cloudata con el instalador o reinicia su servicio desde Servicios de Windows.";}
     }
     private async Task Enroll()
     {
@@ -130,7 +130,7 @@ internal sealed class SessionContext:ApplicationContext
 {
     private readonly NotifyIcon tray;
     private readonly System.Windows.Forms.Timer timer=new(){Interval=5000};
-    private readonly Form window=new(){Text="NIDUVIA · Mi tiempo",Size=new Size(440,410),MinimumSize=new Size(400,380),StartPosition=FormStartPosition.CenterScreen,BackColor=Color.White,Icon=Theme.AppIcon(),Font=new Font("Segoe UI",10)};
+    private readonly Form window=new(){Text=$"{Program.ProductName} · Mi tiempo",Size=new Size(440,410),MinimumSize=new Size(400,380),StartPosition=FormStartPosition.CenterScreen,BackColor=Color.White,Icon=Theme.AppIcon(),Font=new Font("Segoe UI",10)};
     private readonly Label headline=Theme.Label("Conectando con mi familia",18,true);
     private readonly Label detail=Theme.Label("Cargando reglas…");
     private readonly TextBox reason=new(){PlaceholderText="¿Para qué necesitas más tiempo?",Width=340,MaxLength=280};
@@ -143,9 +143,9 @@ internal sealed class SessionContext:ApplicationContext
     public SessionContext()
     {
         var menu=new ContextMenuStrip();menu.Items.Add("Mi tiempo",null,(_,_)=>Open());menu.Items.Add("Solicitar 15 minutos",null,async(_,_)=>await Ask());menu.Items.Add("Panel familiar",null,(_,_)=>Process.Start(new ProcessStartInfo("https://family.cloudata.solutions/niduvia"){UseShellExecute=true}));
-        tray=new NotifyIcon{Icon=Theme.AppIcon(),Text="NIDUVIA · Protección familiar",Visible=true,ContextMenuStrip=menu};tray.DoubleClick+=(_,_)=>Open();
+        tray=new NotifyIcon{Icon=Theme.AppIcon(),Text=$"{Program.ProductName} · Protección familiar",Visible=true,ContextMenuStrip=menu};tray.DoubleClick+=(_,_)=>Open();
         var flow=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(25),FlowDirection=FlowDirection.TopDown,WrapContents=false};window.Controls.Add(flow);
-        var brand=Theme.Label("NIDUVIA",12,true);brand.ForeColor=Theme.Primary;flow.Controls.Add(brand);flow.Controls.Add(headline);detail.MaximumSize=new Size(340,0);flow.Controls.Add(detail);flow.Controls.Add(new Label{Height=12});flow.Controls.Add(reason);
+        var brand=Theme.Label($"{Program.Wordmark} · de Cloudata",12,true);brand.ForeColor=Theme.Primary;flow.Controls.Add(brand);flow.Controls.Add(headline);detail.MaximumSize=new Size(340,0);flow.Controls.Add(detail);flow.Controls.Add(new Label{Height=12});flow.Controls.Add(reason);
         var request=Theme.Button("Pedir 15 minutos más");request.Click+=async(_,_)=>await Ask();flow.Controls.Add(request);message.MaximumSize=new Size(340,0);flow.Controls.Add(message);flow.Controls.Add(Theme.Label("Tu familia configura estas reglas desde el panel.",9));
         window.FormClosing+=(_,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;window.Hide();}};
         timer.Tick+=async(_,_)=>await Sample();timer.Start();_=Sample();
@@ -155,7 +155,7 @@ internal sealed class SessionContext:ApplicationContext
     private async Task Ask()
     {
         if(requestBusy)return;requestBusy=true;
-        try{await PipeClient.Send(new{action="request",minutes=15,reason=reason.Text.Trim()});message.Text="Solicitud enviada. Tu familia puede aprobarla desde el panel.";tray.ShowBalloonTip(4000,"NIDUVIA","Solicitud de tiempo enviada.",ToolTipIcon.Info);}
+        try{await PipeClient.Send(new{action="request",minutes=15,reason=reason.Text.Trim()});message.Text="Solicitud enviada. Tu familia puede aprobarla desde el panel.";tray.ShowBalloonTip(4000,Program.ProductName,"Solicitud de tiempo enviada.",ToolTipIcon.Info);}
         catch(Exception e){message.Text=e.Message;Open();}
         finally{requestBusy=false;}
     }
@@ -167,13 +167,13 @@ internal sealed class SessionContext:ApplicationContext
             var seconds=Math.Clamp((int)elapsed.Elapsed.TotalSeconds,0,10);elapsed.Restart();
             var current=Native.Foreground();var status=await PipeClient.Send(new{action="sample",app_name=current.App,seconds,idle_seconds=current.IdleSeconds,lock_succeeded=lastLockResult});
             connectionFailures=0;
-            if(!status.GetProperty("enrolled").GetBoolean()){headline.Text="Este equipo está sin vincular";detail.Text="Pide a tu familia que abra la configuración de NIDUVIA.";return;}
+            if(!status.GetProperty("enrolled").GetBoolean()){headline.Text="Este equipo está sin vincular";detail.Text="Pide a tu familia que abra la configuración de Faro de Cloudata.";return;}
             var remaining=status.GetProperty("remaining_seconds").GetInt32();headline.Text=$"Hola, {status.GetProperty("child_name").GetString()}";
             detail.Text=$"Te quedan {Math.Max(0,remaining/60)} minutos hoy.\n"+status.GetProperty("last_error").GetString();
             if(status.GetProperty("blocked").GetBoolean())
             {
                 detail.Text=status.GetProperty("reason").GetString();
-                if(blockedSince==null){blockedSince=DateTimeOffset.UtcNow;Open();tray.ShowBalloonTip(10000,"NIDUVIA",detail.Text,ToolTipIcon.Info);}
+                if(blockedSince==null){blockedSince=DateTimeOffset.UtcNow;Open();tray.ShowBalloonTip(10000,Program.ProductName,detail.Text,ToolTipIcon.Info);}
                 var foregroundKey=Niduvia.Core.PolicyEngine.AppKey(current.App);
                 if(DateTimeOffset.UtcNow-blockedSince>TimeSpan.FromSeconds(15)&&DateTimeOffset.UtcNow-lastLock>TimeSpan.FromSeconds(5)&&foregroundKey is not ("" or "idle" or "lockapp" or "logonui"))
                 {lastLockResult=Native.LockWorkStation();lastLock=DateTimeOffset.UtcNow;if(lastLockResult==false)message.Text="Windows no permitió bloquear la sesión. Pide a tu familia que revise el equipo.";}

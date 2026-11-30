@@ -1,4 +1,4 @@
-# Niduvia server 1.0.2
+# Faro de Cloudata server 1.0.3
 
 Python 3.11 or later, FastAPI and PostgreSQL. The parent API and device API are independent of every other Cloudata product. Routes start at `/niduvia/api`; the web entry point is `/niduvia/`.
 

@@ -37,10 +37,23 @@ async function main(){
   const vc=new VirtualConsole(),errors=[];vc.on('jsdomError',err=>errors.push(err.message));
   dom=await JSDOM.fromURL(base+'/niduvia/',{resources:'usable',runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.fetch=request;w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};}});
   await wait(()=>dom.window.document.querySelector('[data-action=auth-setup]'),'login');
+  assert.equal(dom.window.document.title,'Faro de Cloudata · Tu familia, en equilibrio');
+  assert.equal(dom.window.document.querySelector('base').getAttribute('href'),'/niduvia/');
+  assert.equal(dom.window.document.querySelector('.auth-brand').textContent,'FARO');
+  assert.ok(dom.window.document.querySelector('meta[name=description]').content.startsWith('Faro de Cloudata.'));
+  const manifest = await (await request('/niduvia/assets/manifest.webmanifest')).json();
+  assert.equal(manifest.name,'Faro de Cloudata');
+  assert.equal(manifest.short_name,'Faro');
+  assert.equal(manifest.start_url,'/niduvia/');
+  assert.equal(manifest.scope,'/niduvia/');
+  assert.equal(manifest.theme_color,'#3157d5');
   click('[data-action=auth-setup]');fill('name','Prueba DOM');fill('family_name','Familia de prueba');fill('email','dom-test@example.com');fill('password',testPassword);fill('token',token);
   assert.equal(dom.window.document.querySelector('[name=password]').maxLength,256);
   click('form[data-form=auth] button[type=submit]');
   await wait(()=>dom.window.document.querySelector('#main h1')?.textContent.includes('Hola'),'setup login');
+  assert.equal(dom.window.document.querySelector('.brand span').textContent,'FAROde Cloudata');
+  assert.ok(dom.window.document.querySelector('.footer').textContent.includes('Faro de Cloudata'));
+  assert.ok(dom.window.document.querySelector('#navigation').textContent.includes('Instalar Faro'));
   click('[data-action=add-child]');fill('name','Perfil de prueba');fill('age','10');click('form[data-form=child] button[type=submit]');
   await wait(()=>dom.window.document.querySelector('.profile-card'),'new profile');
   click('[data-action=edit-rules]');await wait(()=>dom.window.document.querySelector('[data-form=policy]'),'policy page');
@@ -127,6 +140,8 @@ async function main(){
   writeFileSync(path.join(downloadsDir,'manifest.json'),JSON.stringify({artifacts:[{filename,platform:'windows',version:'1.0.2',sha256:createHash('sha256').update(testInstaller).digest('hex')}]}));
   await dom.window.eval('route()');
   assert.ok(dom.window.document.querySelector(`a[href$="${filename}"]`).textContent.includes('1.0.2'));
+  assert.equal(new URL(dom.window.document.querySelector(`a[href$="${filename}"]`).href).pathname,'/niduvia/downloads/'+filename);
+  assert.ok(dom.window.document.querySelector('#main').textContent.includes('Instala Faro'));
 
   dom.window.location.hash='/account';
   await wait(()=>dom.window.document.querySelector('[data-action=logout]'),'account settings');
@@ -137,6 +152,6 @@ async function main(){
   fill('email','dom-test@example.com');fill('password',testPassword);click('form[data-mode=login] button[type=submit]');
   await wait(()=>dom.window.document.querySelector('#main').textContent.includes('dom-test@example.com'),'login with the original long password');
   assert.equal(errors.filter(x=>!x.includes('Could not parse CSS')).length,0,errors.join('\n'));
-  console.log('PASS web: accounts, profiles, policies, delayed edits, pairing, usage, requests, location, zones and verified downloads');
+  console.log('PASS web: Faro branding, compatible URLs, accounts, profiles, policies, delayed edits, pairing, usage, requests, location, zones and verified downloads');
 }
 main().catch(err=>{console.error(err);process.exitCode=1;}).finally(async()=>{dom?.window.close();server.kill();await new Promise(r=>setTimeout(r,300));const resolved=path.resolve(temp);if(resolved.startsWith(path.resolve(tmpdir())+path.sep)&&path.basename(resolved).startsWith('niduvia-web-')){try{rmSync(resolved,{recursive:true,force:true});}catch{}}});

@@ -1,4 +1,4 @@
-# Niduvia para Android 1.0.2
+# Faro de Cloudata para Android 1.0.2
 
 Esta actualización conserva el identificador del piloto y su certificado para actualizar instalaciones 1.0.0. La revisión de funciones, correcciones y pruebas está en [AUDIT-1.0.1.md](AUDIT-1.0.1.md). Incluye contabilidad de uso transaccional, bonos con vencimiento absoluto, prioridad de SOS, manejo de consentimiento y comprobaciones DNS adicionales.
 
@@ -9,8 +9,8 @@ Cliente Android nativo para el perfil infantil. El adulto administra la familia 
 1. Descarga el APK **Niduvia-1.0.2-android-pilot.apk** del canal oficial de tu familia. Es una compilación de piloto firmada con certificado de desarrollo, distinta de una distribución comercial en Google Play.
 2. Instálalo en Android 8 o posterior. Android pedirá permiso para instalar desde el origen elegido.
 3. En el panel web, crea el perfil infantil y elige vincular un dispositivo Android. El código vence y sólo se puede utilizar una vez.
-4. Abre Niduvia, introduce el código y el nombre del teléfono. La dirección predeterminada de API es `https://family.cloudata.solutions/niduvia/api`.
-5. Activa acceso al uso y la protección de aplicaciones con Accesibilidad. Niduvia explica cada permiso antes de abrir Ajustes. Android puede exigir una confirmación adicional para aplicaciones instaladas fuera de Google Play.
+4. Abre Faro, introduce el código y el nombre del teléfono. La dirección predeterminada de API es `https://family.cloudata.solutions/niduvia/api`.
+5. Activa acceso al uso y la protección de aplicaciones con Accesibilidad. Faro explica cada permiso antes de abrir Ajustes. Android puede exigir una confirmación adicional para aplicaciones instaladas fuera de Google Play.
 6. Activa por separado el filtro DNS y, si lo deseas, la ubicación. La ubicación exige tanto el consentimiento local como la opción activada por el adulto en el panel.
 
 El dispositivo muestra siempre el estado de cada permiso y la última sincronización. La notificación de protección permite volver al panel local. No hay instalación oculta, grabación de audio o cámara, lectura de mensajes, contraseñas, pulsaciones ni contenido de pantallas.
@@ -39,7 +39,7 @@ El dispositivo muestra siempre el estado de cada permiso y la última sincroniza
 
 ## Actualizar la app instalada
 
-Pulsa **Buscar actualizaciones** dentro de Niduvia. La búsqueda manual consulta únicamente el repositorio oficial, incluye prereleases y ofrece abrir el APK piloto más reciente. Instálalo encima de la versión actual, sin desinstalar, para conservar la vinculación. Android confirma la instalación y comprueba la firma. Consulta [UPDATES-1.0.2.md](UPDATES-1.0.2.md) para el flujo y sus pruebas.
+Pulsa **Buscar actualizaciones** dentro de Faro. La búsqueda manual consulta únicamente el repositorio oficial, incluye prereleases y ofrece abrir el APK piloto más reciente. Instálalo encima de la versión actual, sin desinstalar, para conservar la vinculación. Android confirma la instalación y comprueba la firma. Consulta [UPDATES-1.0.2.md](UPDATES-1.0.2.md) para el flujo y sus pruebas.
 
 ## Compilar
 

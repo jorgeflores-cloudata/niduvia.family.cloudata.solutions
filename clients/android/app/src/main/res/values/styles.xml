@@ -8,5 +8,5 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#F6F8FC</item>
     </style>
-    <string name="accessibility_description">Niduvia identifica únicamente la aplicación en primer plano para aplicar los límites configurados por tu familia. No lee el contenido de las pantallas, mensajes, contraseñas ni pulsaciones. Puedes revisar este permiso en Ajustes.</string>
+    <string name="accessibility_description">Faro de Cloudata identifica únicamente la aplicación en primer plano para aplicar los límites configurados por tu familia. No lee el contenido de las pantallas, mensajes, contraseñas ni pulsaciones. Puedes revisar este permiso en Ajustes.</string>
 </resources>

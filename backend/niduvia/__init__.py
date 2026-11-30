@@ -1,3 +1,3 @@
-"""Niduvia control plane."""
+"""Faro de Cloudata control plane."""
 
-__version__ = "1.0.2"
+__version__ = "1.0.3"

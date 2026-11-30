@@ -152,7 +152,7 @@ internal static class ProtectedStore
         if((directory.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("La carpeta de estado no puede ser un enlace.");
         var owner=directory.GetAccessControl().GetOwner(typeof(SecurityIdentifier));
         var system=new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null);var admins=new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);
-        if(!system.Equals(owner)&&!admins.Equals(owner))throw new UnauthorizedAccessException("La carpeta de estado no pertenece al sistema. Reinstala NIDUVIA desde una cuenta administradora.");
+        if(!system.Equals(owner)&&!admins.Equals(owner))throw new UnauthorizedAccessException("La carpeta de estado no pertenece al sistema. Reinstala Faro de Cloudata desde una cuenta administradora.");
         var acl = new DirectorySecurity(); acl.SetAccessRuleProtection(true,false);
         foreach(var sid in new[]{WellKnownSidType.LocalSystemSid,WellKnownSidType.BuiltinAdministratorsSid})
             acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid,null),FileSystemRights.FullControl,InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));
