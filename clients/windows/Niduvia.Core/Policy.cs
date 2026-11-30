@@ -27,6 +27,7 @@ public static class JsonDefaults
 }
 
 public readonly record struct Decision(bool Block, string Reason);
+public readonly record struct UsageSlice(string Day,int Seconds,DateTimeOffset End);
 
 public static class PolicyEngine
 {
@@ -38,6 +39,25 @@ public static class PolicyEngine
         catch (InvalidTimeZoneException) { return TimeZoneInfo.Utc; }
     }
     public static string Day(Policy policy, DateTimeOffset now) => TimeZoneInfo.ConvertTime(now, Zone(policy)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    public static IReadOnlyList<UsageSlice> SplitUsage(Policy policy,DateTimeOffset end,int seconds)
+    {
+        if(seconds is <0 or >300)throw new ArgumentOutOfRangeException(nameof(seconds));
+        var slices=new List<UsageSlice>();var final=end.ToUnixTimeSeconds();
+        if(seconds==0)return slices;
+        var firstDay=Day(policy,DateTimeOffset.FromUnixTimeSeconds(final-seconds));
+        var lastDay=Day(policy,DateTimeOffset.FromUnixTimeSeconds(final-1));
+        if(firstDay==lastDay)return [new(firstDay,seconds,DateTimeOffset.FromUnixTimeSeconds(final))];
+        string? day=null;var length=0;
+        for(var second=final-seconds;second<final;second++)
+        {
+            var bucketDay=Day(policy,DateTimeOffset.FromUnixTimeSeconds(second));
+            if(day!=null&&bucketDay!=day){slices.Add(new(day,length,DateTimeOffset.FromUnixTimeSeconds(second)));length=0;}
+            day=bucketDay;length++;
+        }
+        if(day!=null)slices.Add(new(day,length,DateTimeOffset.FromUnixTimeSeconds(final)));
+        return slices;
+    }
+    public static int UsageForDay(Policy policy,DateTimeOffset end,int seconds,string day)=>SplitUsage(policy,end,seconds).Where(s=>s.Day==day).Sum(s=>s.Seconds);
     public static string AppKey(string? path) {var value=(path??"").Replace('\\','/').Split('/').Last().ToLowerInvariant();return value.EndsWith(".exe")?value[..^4]:value;}
     public static bool IsBedtime(Policy p, DateTimeOffset now)
     {
@@ -73,7 +93,8 @@ public static class PolicyEngine
     public static IReadOnlySet<string> Domains(Policy p)
     {
         var domains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in p.EffectiveBlockedDomains.Concat(p.BlockedDomains).Concat(p.BlockedCategories.SelectMany(CategoryDomains)))
+        var fallback=p.Version==0?p.BlockedCategories.SelectMany(CategoryDomains):[];
+        foreach (var entry in p.EffectiveBlockedDomains.Concat(p.BlockedDomains).Concat(fallback))
         {
             var domain=Domain(entry); if (domain is null || Allowed(domain,p.AllowedDomains)) continue;
             domains.Add(domain); if (!domain.StartsWith("www.") && !Allowed("www."+domain,p.AllowedDomains)) domains.Add("www."+domain);

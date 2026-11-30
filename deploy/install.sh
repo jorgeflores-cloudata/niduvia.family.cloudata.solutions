@@ -55,13 +55,13 @@ previous=$(readlink -f /opt/niduvia/current || true)
 ln -sfn "$RELEASE" /opt/niduvia/current
 install -m 0644 deploy/niduvia.service /etc/systemd/system/niduvia.service
 systemctl daemon-reload
-systemctl enable --now niduvia.service
-systemctl restart niduvia.service
 healthy=false
-for attempt in $(seq 1 20); do
-  if curl --fail --silent http://127.0.0.1:8041/healthz >/dev/null; then healthy=true; break; fi
-  sleep 1
-done
+if systemctl enable niduvia.service && systemctl restart niduvia.service; then
+  for attempt in $(seq 1 20); do
+    if curl --fail --silent http://127.0.0.1:8041/healthz >/dev/null; then healthy=true; break; fi
+    sleep 1
+  done
+fi
 if [[ "$healthy" != true ]]; then
   if [[ -n "$previous" && "$previous" != "$RELEASE" ]]; then ln -sfn "$previous" /opt/niduvia/current; systemctl restart niduvia; fi
   echo 'Health check failed; inspect journalctl -u niduvia. No Nginx changes performed.'

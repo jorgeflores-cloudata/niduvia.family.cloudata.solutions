@@ -22,7 +22,7 @@ internal sealed class ManagementForm:Form
     private readonly CheckBox confirmed=new(){Text="Confirmo que esta es la cuenta Windows de mi hijo o hija.",AutoSize=true,MaximumSize=new Size(500,0)};
     private readonly Label result=Theme.Label("Comprobando el servicio…");
     private readonly Button pair=Theme.Button("Vincular este equipo");
-    private List<(string Name,string Sid)> users=[];
+    private List<UserAccount> users=[];
     public ManagementForm()
     {
         Text="NIDUVIA · Configuración familiar";Icon=Theme.AppIcon();Size=new Size(610,690);MinimumSize=new Size(570,630);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.White;Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;
@@ -39,10 +39,20 @@ internal sealed class ManagementForm:Form
         content.Controls.Add(Theme.Label("Dirección del panel"));content.Controls.Add(server);
         content.Controls.Add(Theme.Label("Código de vinculación"));content.Controls.Add(code);content.Controls.Add(pair);
         content.Controls.Add(new Label{Height=8});result.MaximumSize=new Size(500,0);content.Controls.Add(result);
-        var actions=new FlowLayoutPanel{Width=510,Height=62};var refresh=Theme.Button("Actualizar estado");refresh.Click+=async(_,_)=>await RefreshStatus();var disconnect=Theme.Button("Desvincular");disconnect.BackColor=ColorTranslator.FromHtml("#b42318");disconnect.Click+=async(_,_)=>{if(MessageBox.Show(this,"Se retirarán las reglas de este equipo y sus credenciales locales. ¿Desvincular?","NIDUVIA",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;try{await PipeClient.Send(new{action="disconnect"});await RefreshStatus();}catch(Exception e){ShowError(e);}};actions.Controls.Add(refresh);actions.Controls.Add(disconnect);content.Controls.Add(actions);
+        var actions=new FlowLayoutPanel{Width=510,Height=62};var refresh=Theme.Button("Actualizar cuentas y estado");refresh.Click+=async(_,_)=>{ReloadAccounts();await RefreshStatus();};var disconnect=Theme.Button("Desvincular");disconnect.BackColor=ColorTranslator.FromHtml("#b42318");disconnect.Click+=async(_,_)=>{if(MessageBox.Show(this,"Se retirarán las reglas de este equipo y sus credenciales locales. ¿Desvincular?","NIDUVIA",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;try{await PipeClient.Send(new{action="disconnect"});await RefreshStatus();}catch(Exception e){ShowError(e);}};actions.Controls.Add(refresh);actions.Controls.Add(disconnect);content.Controls.Add(actions);
         content.Controls.Add(new Label{Text="Niduvia es visible y solo supervisa la cuenta elegida. El filtrado de sitios usa el archivo hosts y no cubre todas las técnicas de evasión. Un administrador de Windows puede modificar o desinstalar los controles.",MaximumSize=new Size(500,0),AutoSize=true,ForeColor=Theme.Muted,Font=new Font("Segoe UI",9)});
         pair.Click+=async(_,_)=>await Enroll();
-        Load+=async(_,_)=>{users=Native.LocalUsers();foreach(var u in users)accounts.Items.Add(u.Name);if(accounts.Items.Count>0)accounts.SelectedIndex=0;await RefreshStatus();};
+        Load+=async(_,_)=>{ReloadAccounts();await RefreshStatus();};
+    }
+    private void ReloadAccounts()
+    {
+        try
+        {
+            var selected=(accounts.SelectedItem as UserAccount)?.Sid;users=Native.LocalUsers();accounts.Items.Clear();
+            foreach(var user in users)accounts.Items.Add(user);
+            accounts.SelectedIndex=selected==null?-1:users.FindIndex(u=>u.Sid==selected);
+        }
+        catch(Exception error){result.Text="No se pudieron enumerar las cuentas de Windows. "+error.Message;}
     }
     private void ShowError(Exception e){result.ForeColor=ColorTranslator.FromHtml("#b42318");result.Text=e.Message;}
     private async Task RefreshStatus()
@@ -63,6 +73,7 @@ internal sealed class ManagementForm:Form
     private async Task Enroll()
     {
         if(accounts.SelectedIndex<0||!confirmed.Checked){result.Text="Selecciona la cuenta del menor y confirma tu elección.";return;}
+        if(users[accounts.SelectedIndex].IsAdministrator!=false){result.Text="Selecciona una cuenta estándar verificada. No se puede vincular una cuenta administradora.";return;}
         if(string.IsNullOrWhiteSpace(code.Text)){result.Text="Introduce el código temporal de tu panel familiar.";return;}
         pair.Enabled=false;result.Text="Vinculando de forma segura…";
         try
@@ -84,6 +95,9 @@ internal sealed class SessionContext:ApplicationContext
     private readonly Label message=Theme.Label("");
     private readonly Stopwatch elapsed=Stopwatch.StartNew();
     private bool busy;private DateTimeOffset? blockedSince;private DateTimeOffset lastLock;
+    private bool? lastLockResult;
+    private int connectionFailures;
+    private bool requestBusy;
     public SessionContext()
     {
         var menu=new ContextMenuStrip();menu.Items.Add("Mi tiempo",null,(_,_)=>Open());menu.Items.Add("Solicitar 15 minutos",null,async(_,_)=>await Ask());menu.Items.Add("Panel familiar",null,(_,_)=>Process.Start(new ProcessStartInfo("https://family.cloudata.solutions/niduvia"){UseShellExecute=true}));
@@ -98,8 +112,10 @@ internal sealed class SessionContext:ApplicationContext
     private void Open(){window.Show();window.Activate();}
     private async Task Ask()
     {
+        if(requestBusy)return;requestBusy=true;
         try{await PipeClient.Send(new{action="request",minutes=15,reason=reason.Text.Trim()});message.Text="Solicitud enviada. Tu familia puede aprobarla desde el panel.";tray.ShowBalloonTip(4000,"NIDUVIA","Solicitud de tiempo enviada.",ToolTipIcon.Info);}
         catch(Exception e){message.Text=e.Message;Open();}
+        finally{requestBusy=false;}
     }
     private async Task Sample()
     {
@@ -107,7 +123,8 @@ internal sealed class SessionContext:ApplicationContext
         try
         {
             var seconds=Math.Clamp((int)elapsed.Elapsed.TotalSeconds,0,10);elapsed.Restart();
-            var current=Native.Foreground();var status=await PipeClient.Send(new{action="sample",app_name=current.App,seconds,idle_seconds=current.IdleSeconds});
+            var current=Native.Foreground();var status=await PipeClient.Send(new{action="sample",app_name=current.App,seconds,idle_seconds=current.IdleSeconds,lock_succeeded=lastLockResult});
+            connectionFailures=0;
             if(!status.GetProperty("enrolled").GetBoolean()){headline.Text="Este equipo está sin vincular";detail.Text="Pide a tu familia que abra la configuración de NIDUVIA.";return;}
             var remaining=status.GetProperty("remaining_seconds").GetInt32();headline.Text=$"Hola, {status.GetProperty("child_name").GetString()}";
             detail.Text=$"Te quedan {Math.Max(0,remaining/60)} minutos hoy.\n"+status.GetProperty("last_error").GetString();
@@ -115,11 +132,13 @@ internal sealed class SessionContext:ApplicationContext
             {
                 detail.Text=status.GetProperty("reason").GetString();
                 if(blockedSince==null){blockedSince=DateTimeOffset.UtcNow;Open();tray.ShowBalloonTip(10000,"NIDUVIA",detail.Text,ToolTipIcon.Info);}
-                if(DateTimeOffset.UtcNow-blockedSince>TimeSpan.FromSeconds(15)&&DateTimeOffset.UtcNow-lastLock>TimeSpan.FromSeconds(5)){Native.LockWorkStation();lastLock=DateTimeOffset.UtcNow;}
+                var foregroundKey=Niduvia.Core.PolicyEngine.AppKey(current.App);
+                if(DateTimeOffset.UtcNow-blockedSince>TimeSpan.FromSeconds(15)&&DateTimeOffset.UtcNow-lastLock>TimeSpan.FromSeconds(5)&&foregroundKey is not ("" or "idle" or "lockapp" or "logonui"))
+                {lastLockResult=Native.LockWorkStation();lastLock=DateTimeOffset.UtcNow;if(lastLockResult==false)message.Text="Windows no permitió bloquear la sesión. Pide a tu familia que revise el equipo.";}
             }
-            else blockedSince=null;
+            else {blockedSince=null;lastLockResult=null;}
         }
-        catch{detail.Text="No se pudo contactar con el servicio. Pide a tu familia que revise la instalación.";}
+        catch{detail.Text="No se pudo contactar con el servicio. Pide a tu familia que revise la instalación.";if(++connectionFailures>=8)ExitThread();}
         finally{busy=false;}
     }
     protected override void Dispose(bool disposing){if(disposing){timer.Dispose();tray.Visible=false;tray.Dispose();window.Dispose();}base.Dispose(disposing);}

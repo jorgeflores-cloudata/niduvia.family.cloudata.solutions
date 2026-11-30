@@ -37,33 +37,34 @@ class SecureStore(context: Context) {
             JSONObject(String(c.doFinal(bytes.copyOfRange(12,bytes.size)), Charsets.UTF_8))
         } catch (_: Exception) { JSONObject().put("storage_error", true) }
     }
-    fun edit(block: (JSONObject) -> Unit) = synchronized(lock) {
-        val state = read()
-        block(state)
+    private fun write(state:JSONObject) {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, key())
         val bytes = c.iv + c.doFinal(state.toString().toByteArray(Charsets.UTF_8))
         check(prefs.edit().putString("cipher",Base64.encodeToString(bytes,Base64.NO_WRAP)).commit()) { "No se pudo guardar la configuración." }
+    }
+    fun edit(block: (JSONObject) -> Unit) = synchronized(lock) { val state=read(); block(state); write(state) }
+    fun editSession(token:String, block:(JSONObject)->Unit):Boolean = synchronized(lock) {
+        val state=read()
+        if(!AgentStateLogic.updateSession(state,token,block)) return@synchronized false
+        write(state); true
     }
     fun enrolled(): Boolean = read().optString("token").isNotEmpty() && !read().optBoolean("revoked")
     fun policy(): Policy = parsePolicy(read().optJSONObject("policy") ?: JSONObject())
     fun now(): Instant {
         val s=read(); val anchor=s.optLong("server_elapsed",-1); val elapsed=android.os.SystemClock.elapsedRealtime()
         val boot=bootCount(appContext)
-        return if(anchor>=0 && elapsed>=anchor && boot>=0 && s.optInt("server_boot_count",-2)==boot && s.has("server_epoch")) Instant.ofEpochMilli(s.optLong("server_epoch")+elapsed-anchor) else Instant.now()
+        return ReliableClock.now(Instant.now(),elapsed,boot,if(s.has("server_epoch"))s.optLong("server_epoch")else null,if(anchor>=0)anchor else null,s.optInt("server_boot_count",-2))
     }
     fun event(type: String, fields: JSONObject = JSONObject()) {
         fields.put("event_id",UUID.randomUUID().toString()).put("type",type).put("occurred_at",now().toString())
         edit { state ->
-            val events = state.optJSONArray("events") ?: JSONArray()
-            if (events.length() >= 5000) {
-                // Never silently claim that an unbounded offline history is retained.
-                events.remove(0)
-                state.put("queue_overflow",true)
-            }
-            events.put(fields)
-            state.put("events",events)
+            AgentStateLogic.appendEvent(state,fields)
         }
+    }
+    fun eventForSession(token:String,type:String,fields:JSONObject):Boolean {
+        fields.put("event_id",UUID.randomUUID().toString()).put("type",type).put("occurred_at",now().toString())
+        return editSession(token) { state -> AgentStateLogic.appendEvent(state,fields) }
     }
     companion object {
         private val lock = Any()

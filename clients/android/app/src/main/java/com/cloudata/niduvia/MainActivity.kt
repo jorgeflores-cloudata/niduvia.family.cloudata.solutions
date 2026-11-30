@@ -40,7 +40,12 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(SOFT) }
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(32), dp(24), dp(32)) }
         scroll.addView(page)
-        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(true)
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        scroll.setOnApplyWindowInsetsListener { view, insets ->
+            if(Build.VERSION.SDK_INT>=30) { val bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()); view.setPadding(bars.left,bars.top,bars.right,bars.bottom) }
+            else { @Suppress("DEPRECATION") view.setPadding(insets.systemWindowInsetLeft,insets.systemWindowInsetTop,insets.systemWindowInsetRight,insets.systemWindowInsetBottom) }
+            insets
+        }
         setContentView(scroll)
         if (store.enrolled()) renderHome() else renderEnrollment()
     }
@@ -76,13 +81,14 @@ class MainActivity : Activity() {
     private fun header(subtitle: String) {
         page.removeAllViews(); status=null; details=null; permissionDetails=null
         text("NIDUVIA",32f,BLUE,true)
-        text("Un producto de Cloudata · 1.0.0",12f,MUTED)
+        text("Un producto de Cloudata · ${BuildConfig.VERSION_NAME}",12f,MUTED)
         text(subtitle,22f,INK,true)
     }
     private fun renderEnrollment() {
         didRenderEnrolled=false
         header("Cuidamos tu tiempo digital")
         text("Configura este teléfono con el código que un adulto genera en el panel familiar. Son tres pasos: vincular, revisar permisos y activar.",16f,MUTED)
+        if(store.read().optBoolean("storage_error")) text("No se pudo abrir la configuración cifrada. Un adulto debe volver a vincular este dispositivo.",14f,DANGER)
         val c=card()
         text("1. Vincular este dispositivo",18f,INK,true,c)
         val code=EditText(this).apply { hint="Código del panel familiar"; isSingleLine=true; inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS; c.addView(this) }
@@ -100,15 +106,16 @@ class MainActivity : Activity() {
             enroll.isEnabled=false; message.text="Conectando de forma segura…"
             worker.execute {
                 try {
-                    val result=ApiClient(url).call("/devices/enroll",JSONObject().put("code",enteredCode).put("platform","android").put("name",deviceName).put("agent_version","1.0.0"))
+                    val result=ApiClient(url).call("/devices/enroll",JSONObject().put("code",enteredCode).put("platform","android").put("name",deviceName).put("agent_version",BuildConfig.VERSION_NAME))
                     require(result.optString("device_token").isNotBlank()) { "El servidor no devolvió una autorización válida." }
                     store.edit { s ->
+                        s.keys().asSequence().toList().forEach { s.remove(it) }
                         s.put("base_url",url).put("token",result.getString("device_token")).put("device_id",result.getString("device_id"))
                         s.put("child",result.getJSONObject("child")).put("policy",result.getJSONObject("policy")).put("revoked",false)
                         s.put("events",org.json.JSONArray()).put("daily_used",0).put("app_used",JSONObject()).put("usage_day",PolicyEngine.day(SecureStore.parsePolicy(result.getJSONObject("policy")),Instant.now()))
                     }
-                    runOnUiThread { renderHome(); askNotificationPermission(); startProtection() }
-                } catch(e: Exception) { runOnUiThread { message.text=e.message?.take(250) ?: "No se pudo vincular el teléfono."; enroll.isEnabled=true } }
+                    runOnUiThread { if(!isFinishing && !isDestroyed) { renderHome(); askNotificationPermission(); startProtection() } }
+                } catch(e: Exception) { runOnUiThread { if(!isFinishing && !isDestroyed) { message.text=e.message?.take(250) ?: "No se pudo vincular el teléfono."; enroll.isEnabled=true } } }
             }
         }
         button("Abrir panel para padres") { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://family.cloudata.solutions/niduvia"))) }
@@ -140,27 +147,31 @@ class MainActivity : Activity() {
         refreshStatus()
     }
     private fun refreshStatus() {
-        if (!::store.isInitialized || !didRenderEnrolled) return
+        if (!::store.isInitialized) return
+        if(store.enrolled() && !didRenderEnrolled) { renderHome(); return }
+        if(!didRenderEnrolled) return
         if(!store.enrolled()) { renderEnrollment(); return }
         val s=store.read(); val policy=store.policy()
-        val used=s.optLong("daily_used"); val max=(policy.dailyLimitMinutes+s.optInt("bonus_minutes"))*60L
+        val used=s.optLong("daily_used"); val max=(policy.dailyLimitMinutes.toLong()+AgentStateLogic.activeBonusMinutes(s,store.now()))*60L
         val remaining=(max-used).coerceAtLeast(0)
         status?.text=when {
             !ProtectionState.running -> "Protección detenida"
-            !hasUsageAccess(this) || !hasAccessibility(this) -> "Faltan permisos de protección"
+            s.optString("protection_error").isNotBlank() -> "Revisa la protección"
+            !hasUsageAccess(this) || !hasAccessibility(this) || FamilyAccessibilityService.active==null -> "Faltan permisos de protección"
             policy.paused -> "Tiempo en pausa"
             PolicyEngine.bedtime(policy,store.now()) -> "Es hora de descansar"
             remaining==0L -> "Tiempo de hoy utilizado"
             else -> "${remaining/60} min disponibles hoy"
         }
         val sync=s.optString("last_sync")
-        details?.text="Reglas recibidas: v${policy.version}\nÚltima sincronización: ${if(sync.isEmpty()) "pendiente" else sync.replace('T',' ').take(16)+" UTC"}\n${s.optString("sync_error")}\n${if(s.optBoolean("queue_overflow")) "Hay eventos antiguos sin conservar por falta prolongada de conexión." else ""}".trim()
+        details?.text="Reglas recibidas: v${policy.version}\nÚltima sincronización: ${if(sync.isEmpty()) "pendiente" else sync.replace('T',' ').take(16)+" UTC"}\n${s.optString("sync_error")}\n${s.optString("protection_error")}\n${if(s.optBoolean("queue_overflow")) "Hay eventos antiguos sin conservar por falta prolongada de conexión." else ""}".trim()
         permissionDetails?.text=listOf(
             "Acceso al uso: ${yes(hasUsageAccess(this))}",
             "Protección de apps: ${yes(hasAccessibility(this))}",
             "Notificaciones: ${yes(Build.VERSION.SDK_INT<33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)}",
             "Filtro DNS: ${if(DnsFilterService.running) "activo" else "no activo"}",
             "Ubicación: ${if(s.optBoolean("location_consent") && hasLocation(this) && policy.locationEnabled) "permitida por ti y tu familia" else "no compartida"}",
+            s.optString("location_status"),
             "${s.optString("vpn_error")}"
         ).filter { it.isNotBlank() }.joinToString("\n")
     }
@@ -174,10 +185,11 @@ class MainActivity : Activity() {
     private fun extraTimeDialog() {
         val reason=EditText(this).apply { hint="Cuéntale a tu familia para qué lo necesitas"; maxLines=3 }
         AlertDialog.Builder(this).setTitle("Pedir 15 minutos más").setView(reason).setNegativeButton("Cancelar",null).setPositiveButton("Enviar") { _,_->
+            val explanation=reason.text.toString().take(300)
             worker.execute {
                 try {
                     val s=store.read()
-                    ApiClient(s.getString("base_url"),s.getString("token")).call("/agent/requests",JSONObject().put("type","extra_time").put("minutes",15).put("reason",reason.text.toString().take(300)))
+                    ApiClient(s.getString("base_url"),s.getString("token")).call("/agent/requests",JSONObject().put("type","extra_time").put("minutes",15).put("reason",explanation))
                     runOnUiThread { Toast.makeText(this,"Solicitud enviada a tu familia.",Toast.LENGTH_LONG).show() }
                 } catch(e:Exception) { runOnUiThread { Toast.makeText(this,e.message ?: "La solicitud necesita conexión.",Toast.LENGTH_LONG).show() } }
             }
@@ -187,8 +199,10 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Avisar a tu familia")
             .setMessage("Enviaremos un aviso al panel de tu familia. No llama a servicios de emergencia y necesita conexión para llegar.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Enviar aviso") { _,_->
-                store.event("sos",JSONObject().put("payload",JSONObject().put("reason","El menor solicita ayuda desde Android")))
-                startProtection(); Toast.makeText(this,"Aviso guardado. Se enviará en la próxima sincronización.",Toast.LENGTH_LONG).show()
+                try {
+                    if(!store.eventForSession(store.read().optString("token"),"sos",JSONObject().put("payload",JSONObject().put("reason","El menor solicita ayuda desde Android")))) throw IllegalStateException("Dispositivo sin vinculación")
+                    startProtection(); Toast.makeText(this,"Aviso guardado. Se enviará en la próxima sincronización.",Toast.LENGTH_LONG).show()
+                } catch(_:Exception) { Toast.makeText(this,"No se pudo guardar el aviso. Busca ayuda directamente.",Toast.LENGTH_LONG).show() }
             }.show()
     }
     private fun vpnDialog() {
@@ -200,7 +214,13 @@ class MainActivity : Activity() {
                 if(intent!=null) startActivityForResult(intent,201) else enableVpn()
             }.show()
     }
-    private fun enableVpn() { store.edit { it.put("vpn_consent",true) }; startForegroundService(Intent(this,DnsFilterService::class.java)); refreshStatus() }
+    private fun enableVpn() {
+        if(!store.enrolled()) return
+        store.edit { it.put("vpn_consent",true) }
+        try { startForegroundService(Intent(this,DnsFilterService::class.java)) }
+        catch(_:Exception) { store.edit { it.put("vpn_error","No se pudo iniciar el filtro. Abre de nuevo Niduvia e inténtalo.") } }
+        refreshStatus()
+    }
     @Deprecated("Activity callback retained for platform-only Android client")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
@@ -209,7 +229,7 @@ class MainActivity : Activity() {
     private fun locationDialog() {
         AlertDialog.Builder(this).setTitle("Ubicación opcional")
             .setMessage("Permite compartir la ubicación del teléfono para zonas seguras y avisos familiares. Sólo se envía cuando tu familia también habilita ubicación en el panel. Aparecerá un aviso de ubicación de Android.")
-            .setNeutralButton("Dejar de compartir") { _,_-> store.edit { it.put("location_consent",false) }; startProtection(); refreshStatus() }
+            .setNeutralButton("Dejar de compartir") { _,_-> store.edit { it.put("location_consent",false).put("location_status","Ubicación desactivada en este dispositivo."); AgentStateLogic.pruneEvents(it,store.now(),false) }; startProtection(); refreshStatus() }
             .setNegativeButton("Ahora no",null).setPositiveButton("Permitir") { _,_->
                 store.edit { it.put("location_consent",true) }
                 if(!hasLocation(this)) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION),202) else startProtection()

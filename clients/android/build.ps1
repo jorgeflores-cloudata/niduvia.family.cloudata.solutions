@@ -1,6 +1,9 @@
 param([ValidateSet('Debug','Release')][string]$Variant = 'Debug')
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$versionMatch = [regex]::Match((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'app\build.gradle.kts') -Raw), 'versionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
+if (-not $versionMatch.Success) { throw 'No se pudo leer versionName del proyecto Android.' }
+$appVersion = $versionMatch.Groups[1].Value
 $toolsRoot = Join-Path $projectRoot '.tools'
 if (-not $env:JAVA_HOME) {
     $jdk = Get-ChildItem -LiteralPath (Join-Path $toolsRoot 'android-jdk') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -19,10 +22,10 @@ try {
     New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
     if ($Variant -eq 'Debug') {
         $source = Join-Path $PSScriptRoot 'app\build\outputs\apk\debug\app-debug.apk'
-        $target = Join-Path $artifacts 'Niduvia-1.0.0-android-pilot.apk'
+        $target = Join-Path $artifacts "Niduvia-$appVersion-android-pilot.apk"
     } else {
         $source = Join-Path $PSScriptRoot 'app\build\outputs\apk\release\app-release-unsigned.apk'
-        $target = Join-Path $artifacts 'Niduvia-1.0.0-android-unsigned.apk'
+        $target = Join-Path $artifacts "Niduvia-$appVersion-android-unsigned.apk"
     }
     Copy-Item -LiteralPath $source -Destination $target -Force
     $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()

@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,8 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--windows", type=Path)
-    parser.add_argument("--windows-version", default="1.0.0")
+    parser.add_argument("--windows-version")
     parser.add_argument("--android", type=Path)
+    parser.add_argument("--android-version")
     parser.add_argument("--android-signed", action="store_true")
     args = parser.parse_args()
     target = ROOT / "artifacts" / "public"
@@ -23,18 +25,29 @@ def main():
             continue
         if not path.is_file():
             raise SystemExit(f"Missing {platform} artifact: {path}")
+        version = args.windows_version if platform == "windows" else args.android_version
+        match = re.search(r"(?<=-)\d+\.\d+\.\d+(?=-)", path.name)
+        if version is None:
+            if match is None:
+                parser.error(f"Supply --{platform}-version for {path.name}")
+            version = match.group()
+        if not re.fullmatch(r"\d+\.\d+\.\d+", version) or (match and match.group() != version):
+            parser.error(f"Version does not match {path.name}")
         destination = target / path.name
         if destination.resolve() != path.resolve():
             shutil.copy2(path, destination)
         with destination.open("rb") as source:
             digest = hashlib.file_digest(source, "sha256").hexdigest()
-        version = args.windows_version if platform == "windows" else "1.0.0"
+        signing = "development-certificate" if signed else "unsigned"
+        label = "Instalador sin firma Authenticode"
+        if platform == "android":
+            label = "APK piloto con certificado de desarrollo" if signed else "APK sin firma"
         artifacts.append({"platform": platform, "filename": destination.name, "version": version, "signed": signed, "sha256": digest,
-                          "channel": "pilot", "signing": "development-certificate" if platform == "android" else "unsigned",
-                          "label": "APK piloto con certificado de desarrollo" if platform == "android" else "Instalador sin firma Authenticode"})
+                          "channel": "pilot", "signing": signing, "label": label})
     if not artifacts:
         raise SystemExit("No artifacts supplied; refusing an empty release")
-    (target / "manifest.json").write_text(json.dumps({"version": "1.0.0", "artifacts": artifacts}, indent=2) + "\n", encoding="utf-8")
+    product_version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    (target / "manifest.json").write_text(json.dumps({"version": product_version, "artifacts": artifacts}, indent=2) + "\n", encoding="utf-8")
     (target / "SHA256SUMS.txt").write_text("".join(f"{a['sha256']}  {a['filename']}\n" for a in artifacts), encoding="utf-8")
     print(json.dumps({"directory": str(target), "artifacts": artifacts}, indent=2))
 

@@ -26,7 +26,7 @@ from .database import check_schema, make_engine, migrate, session_factory
 from .models import Alert, Child, Device, Event, Family, Geofence, GeofenceState, PairingCode, Policy, Session, SetupToken, TimeRequest, User
 from .schemas import ChildCreate, Enrollment, EventBatch, FenceInput, Heartbeat, Login, PairingInput, PolicyInput, Registration, RequestApproval, RequestInput, SetupRegistration
 from .security import AuthenticationBusy, RateLimiter, RequestBodyLimit, hash_password, new_token, token_hash, verify_password
-from .services import CATEGORIES, add_alert, alert_dict, child_dict, day_bounds, default_policy, device_dict, fence_dict, iso, location_event, policy_dict, request_dict, usage_budget
+from .services import CATEGORIES, add_alert, alert_dict, child_dict, day_bounds, default_policy, device_dict, fence_dict, iso, location_event, policy_dict, request_dict, usage_budget, usage_by_app
 
 API = "/niduvia/api"
 
@@ -272,7 +272,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         raw = "".join(secrets.choice(alphabet) for _ in range(12))
         expires = time.time()+600
-        db.execute(delete(PairingCode).where(PairingCode.child_id==identifier))
+        db.execute(delete(PairingCode).where(PairingCode.child_id==identifier,PairingCode.platform==data.platform))
         db.add(PairingCode(code_hash=token_hash(raw),child_id=identifier,platform=data.platform,expires_at=expires))
         db.commit()
         return {"code":"-".join(raw[n:n+4] for n in range(0,12,4)),"expires_at":iso(expires),"platform":data.platform}
@@ -341,9 +341,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @router.post("/agent/events")
     def events(data: EventBatch,request: Request,device=Depends(agent),db: DBSession=Depends(db_dependency)):
         rate(request,"events:"+device.id,120,60)
+        # Serialize normal overlapping/retried batches for this device, including
+        # geofence state initialization, without locking any other family's rows.
+        device = db.scalar(select(Device).where(Device.id==device.id).with_for_update().execution_options(populate_existing=True))
+        if device.revoked:
+            raise HTTPException(401,"Dispositivo desvinculado")
         accepted,duplicates,rejected = 0,0,[]
         policy = db.get(Policy,device.child_id)
-        for item in data.events:
+        for item in sorted(data.events, key=lambda item:item.occurred_at.timestamp()):
             if item.occurred_at.timestamp() > time.time()+300 or item.occurred_at.timestamp() < time.time()-31*86400:
                 rejected.append({"event_id":item.event_id,"reason":"timestamp_out_of_range"})
                 continue
@@ -377,6 +382,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @router.post("/agent/requests",status_code=201)
     def agent_request(data: RequestInput,request: Request,device=Depends(agent),db: DBSession=Depends(db_dependency)):
         rate(request,"time-request:"+device.id,5,3600)
+        device = db.scalar(select(Device).where(Device.id==device.id).with_for_update().execution_options(populate_existing=True))
+        if device.revoked:
+            raise HTTPException(401,"Dispositivo desvinculado")
         pending = db.scalar(select(TimeRequest).where(TimeRequest.device_id==device.id,TimeRequest.status=="pending"))
         if pending:
             return request_dict(pending)
@@ -455,11 +463,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             today = datetime.now(tz).date()
             first = datetime.combine(today-timedelta(days=days-1),datetime.min.time(),tzinfo=tz).timestamp()
             final = datetime.combine(today+timedelta(days=1),datetime.min.time(),tzinfo=tz).timestamp()
-            app_rows = db.execute(select(Event.app_name,func.sum(Event.duration_seconds)).where(
-                Event.child_id==child.id,Event.type=="usage",Event.occurred_at>=first,Event.occurred_at<final
-            ).group_by(Event.app_name)).all()
-            for app_name,seconds in app_rows:
-                top_apps[(app_name,child.id)] = int(seconds)
+            for app_name,seconds in usage_by_app(db,child.id,first,final).items():
+                top_apps[(app_name,child.id)] = seconds
             for e in db.scalars(select(Event).where(Event.child_id==child.id,Event.type.in_(["blocked_app","blocked_web"]),
                 Event.occurred_at>=first,Event.occurred_at<final).order_by(Event.occurred_at.desc()).limit(200)):
                 blocked.append({"child_id":child.id,"device_id":e.device_id,"type":e.type,"app_name":e.app_name,"domain":e.domain,"occurred_at":iso(e.occurred_at)})
@@ -467,8 +472,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 date = today-timedelta(days=offset)
                 start = datetime.combine(date,datetime.min.time(),tzinfo=tz).timestamp()
                 end = datetime.combine(date+timedelta(days=1),datetime.min.time(),tzinfo=tz).timestamp()
-                seconds = min(int(db.scalar(select(func.coalesce(func.sum(Event.duration_seconds),0)).where(
-                    Event.child_id==child.id,Event.type=="usage",Event.occurred_at>=start,Event.occurred_at<end)) or 0),86400)
+                seconds = sum(usage_by_app(db,child.id,start,end).values())
                 daily.append({"child_id":child.id,"date":str(date),"seconds":seconds,"duration_seconds":seconds})
         blocked.sort(key=lambda e:e["occurred_at"],reverse=True)
         return {"daily_usage":daily,"top_apps":[{"app_name":k[0],"child_id":k[1],"seconds":v,"duration_seconds":v} for k,v in sorted(top_apps.items(),key=lambda x:-x[1])[:30]],"blocked_events":blocked[:200]}
@@ -489,25 +493,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             content = json.loads(manifest.read_text(encoding="utf-8"))
             entries = content.get("artifacts",[])
+            if not isinstance(entries,list):
+                return []
         except (OSError,ValueError,AttributeError):
             return []
         verified = []
         for entry in entries[:20]:
+            if not isinstance(entry,dict):
+                continue
             name = entry.get("filename", "")
-            if not name or Path(name).name!=name or Path(name).suffix not in {".exe",".msi",".apk",".zip"}:
+            if not isinstance(name,str) or not name or Path(name).name!=name or Path(name).suffix not in {".exe",".msi",".apk",".zip"}:
                 continue
             path = directory / name
             if not path.is_file() or path.is_symlink():
                 continue
             digest = hashlib.sha256()
-            with path.open("rb") as stream:
-                for chunk in iter(lambda:stream.read(1024*1024),b""):
-                    digest.update(chunk)
+            try:
+                with path.open("rb") as stream:
+                    for chunk in iter(lambda:stream.read(1024*1024),b""):
+                        digest.update(chunk)
+                size = path.stat().st_size
+            except OSError:
+                continue
             checksum = digest.hexdigest()
             if entry.get("sha256")!=checksum:
                 continue
             artifact = {"filename":name,"platform":entry.get("platform"),"version":entry.get("version",__version__),
-                        "sha256":checksum,"size_bytes":path.stat().st_size,"signed":entry.get("signed") is True,
+                        "sha256":checksum,"size_bytes":size,"signed":entry.get("signed") is True,
                         "url":f"/niduvia/downloads/{name}"}
             # A binary signature is not necessarily a commercial/trusted certificate.
             # Preserve the build manifest's explicit channel and signing explanation.

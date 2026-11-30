@@ -9,30 +9,78 @@ $installer = Join-Path $artifacts $artifact.filename
 $installDirectory = Join-Path $env:ProgramFiles 'Cloudata\Niduvia'
 $agent = Join-Path $installDirectory 'Niduvia.exe'
 $uninstaller = Join-Path $installDirectory 'Uninstall.exe'
+$stateFile = Join-Path $env:ProgramData 'Niduvia\agent-state.bin'
 $expectedImagePath = '"' + $agent + '" --service'
-$expectedVersion = "$($artifact.version).0"
+$baselineVersion = '1.0.1'
+$baselineHash = '2807148d4fa5fb78894ce9a493af74a6f8263edeb9437c0173905126e6eaea83'
+$baseline = Join-Path $env:RUNNER_TEMP 'niduvia-baseline.exe'
+$baselineUrl = "https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases/download/v$baselineVersion/Niduvia-Setup-$baselineVersion-win-x64.exe"
+Invoke-WebRequest -UseBasicParsing -Uri $baselineUrl -OutFile $baseline
+if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne $baselineHash) {
+    throw 'The baseline installer checksum did not match the verified release.'
+}
+
+function Install-AndCheck([string]$Package, [string]$Version) {
+    $result = Start-Process -FilePath $Package -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+    if ($result.ExitCode -ne 0) { throw "Installer $Version returned $($result.ExitCode)." }
+
+    $service = Get-Service -Name Niduvia
+    try { $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(20)) }
+    finally { $service.Dispose() }
+
+    $config = Get-CimInstance -ClassName Win32_Service -Filter "Name='Niduvia'"
+    if ($config.PathName -ne $expectedImagePath -or $config.StartMode -ne 'Auto') {
+        throw "Unexpected service configuration: $($config.PathName), $($config.StartMode)."
+    }
+    if ((Get-Item -LiteralPath $agent).VersionInfo.FileVersion -ne "$Version.0") {
+        throw "Expected installed version $Version.0."
+    }
+    if (!(Test-Path -LiteralPath $uninstaller)) { throw 'The uninstaller is missing.' }
+    if ($Version -eq $artifact.version) {
+        $diagnostics = Join-Path $env:RUNNER_TEMP 'niduvia-diagnostics.json'
+        $probe = Start-Process -FilePath $agent -ArgumentList '--diagnostics' -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $diagnostics
+        if ($probe.ExitCode -ne 0) { throw "The service diagnostics returned $($probe.ExitCode)." }
+        $status = Get-Content -LiteralPath $diagnostics -Raw | ConvertFrom-Json
+        if ($status.enrolled -ne $false -or $status.last_error) { throw 'The fresh service did not report its expected initial state.' }
+    }
+    Write-Output "Installer $Version started the service from its quoted Program Files path."
+}
+
+function Uninstall-AndCheck {
+    if (!(Test-Path -LiteralPath $uninstaller)) { return }
+    $result = Start-Process -FilePath $uninstaller -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+    if ($result.ExitCode -ne 0) { throw "Uninstaller returned $($result.ExitCode)." }
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    do {
+        $service = Get-Service -Name Niduvia -ErrorAction SilentlyContinue
+        if ($service) { $service.Dispose() }
+        $agentPresent = Test-Path -LiteralPath $agent
+        $uninstallKeyPresent = Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia'
+        $statePresent = Test-Path -LiteralPath $stateFile
+        if (!$service -and !$agentPresent -and !$uninstallKeyPresent -and !$statePresent) { break }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $deadline)
+    if ($service -or $agentPresent -or $uninstallKeyPresent -or $statePresent) {
+        throw 'The uninstaller did not remove the service, executable, registry entry or state.'
+    }
+    Write-Output 'Uninstaller removed the service, executable and registry entry.'
+}
 
 try {
-    foreach ($attempt in 1, 2) {
-        $result = Start-Process -FilePath $installer -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
-        if ($result.ExitCode -ne 0) { throw "Installer attempt $attempt returned $($result.ExitCode)." }
-
-        $service = Get-Service -Name Niduvia
-        try { $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(20)) }
-        finally { $service.Dispose() }
-
-        $config = Get-CimInstance -ClassName Win32_Service -Filter "Name='Niduvia'"
-        if ($config.PathName -ne $expectedImagePath -or $config.StartMode -ne 'Auto') {
-            throw "Unexpected service configuration: $($config.PathName), $($config.StartMode)."
-        }
-        if ((Get-Item -LiteralPath $agent).VersionInfo.FileVersion -ne $expectedVersion) {
-            throw "Expected installed version $expectedVersion."
-        }
-        Write-Output "Installer attempt $attempt started the service from its quoted Program Files path."
+    Install-AndCheck $installer $artifact.version
+    Install-AndCheck $installer $artifact.version
+    Uninstall-AndCheck
+    Install-AndCheck $baseline $baselineVersion
+    $service = Get-Service -Name Niduvia
+    try {
+        $service.Stop()
+        $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(20))
+    } finally { $service.Dispose() }
+    $baselineState = (Get-FileHash -LiteralPath $stateFile -Algorithm SHA256).Hash
+    Install-AndCheck $installer $artifact.version
+    if ((Get-FileHash -LiteralPath $stateFile -Algorithm SHA256).Hash -ne $baselineState) {
+        throw 'The update changed the encrypted state file created by the previous version.'
     }
-}
-finally {
-    if (Test-Path -LiteralPath $uninstaller) {
-        $null = Start-Process -FilePath $uninstaller -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
-    }
+} finally {
+    Uninstall-AndCheck
 }

@@ -2,16 +2,22 @@ from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+import ipaddress
+import math
 import re
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 class Registration(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr
     password: str = Field(min_length=12, max_length=256)
     family_name: str = Field(min_length=1, max_length=100)
+
+    @field_validator("name", "family_name", mode="before")
+    @classmethod
+    def trim_names(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 
 class SetupRegistration(Registration):
@@ -39,8 +45,16 @@ def normalize_domain(value: str) -> str:
         value = value.encode("idna").decode("ascii")
     except UnicodeError as exc:
         raise ValueError("Dominio inválido") from exc
-    if len(value) > 253 or not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", value) or ".." in value:
+    if (len(value) > 253 or not value or any(
+        not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in value.split(".")
+    )):
         raise ValueError("Dominio inválido; usa un dominio como ejemplo.com")
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("Usa un dominio; el filtro DNS no puede bloquear una dirección IP directa")
     return value
 
 
@@ -84,7 +98,7 @@ class PolicyInput(BaseModel):
     @field_validator("app_limits")
     @classmethod
     def valid_app_limits(cls, values):
-        if len(values) > 200 or any(not k.strip() or len(k) > 255 or type(v) is not int or not 0 <= v <= 1440 for k,v in values.items()):
+        if len(values) > 200 or any(not k.strip() or len(k) > 255 or any(ord(c) < 32 for c in k) or type(v) is not int or not 0 <= v <= 1440 for k,v in values.items()):
             raise ValueError("Límite de aplicación inválido")
         return {k.strip().lower(): v for k,v in values.items()}
 
@@ -163,6 +177,14 @@ class AgentEvent(BaseModel):
         allowed = {"accuracy_meters", "permission", "granted", "reason", "category"}
         if not value.keys() <= allowed or len(str(value)) > 1024:
             raise ValueError("Payload no permitido")
+        accuracy = value.get("accuracy_meters")
+        if accuracy is not None and (type(accuracy) not in {float,int} or not math.isfinite(accuracy) or not 0 <= accuracy <= 100000):
+            raise ValueError("Precisión de ubicación inválida")
+        if "granted" in value and type(value["granted"]) is not bool:
+            raise ValueError("El estado del permiso debe ser booleano")
+        for key,limit in (("reason",300),("category",64),("permission",64)):
+            if key in value and (not isinstance(value[key],str) or len(value[key])>limit or any(ord(c)<32 for c in value[key])):
+                raise ValueError("Metadato de evento inválido")
         return value
 
     @model_validator(mode="after")

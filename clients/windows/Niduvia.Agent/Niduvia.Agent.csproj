@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AssemblyName>Niduvia</AssemblyName><RootNamespace>Niduvia.Agent</RootNamespace><Version>1.0.1</Version><Product>NIDUVIA</Product><Company>Cloudata</Company><ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>niduvia.ico</ApplicationIcon></PropertyGroup>
+  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AssemblyName>Niduvia</AssemblyName><RootNamespace>Niduvia.Agent</RootNamespace><Version>1.0.2</Version><Product>NIDUVIA</Product><Company>Cloudata</Company><ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>niduvia.ico</ApplicationIcon></PropertyGroup>
   <ItemGroup><ProjectReference Include="../Niduvia.Core/Niduvia.Core.csproj"/><PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0"/></ItemGroup>
 </Project>

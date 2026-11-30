@@ -24,6 +24,8 @@ class Settings:
     downloads_dir: Path = field(default_factory=lambda: Path(os.getenv("NIDUVIA_DOWNLOADS_DIR", str(ROOT / "artifacts" / "public"))))
 
     def validate(self) -> None:
+        if self.environment not in {"production", "development", "test"}:
+            raise RuntimeError("NIDUVIA_ENV must be production, development or test")
         if not self.database_url:
             raise RuntimeError("NIDUVIA_DATABASE_URL is required")
         if self.database_url.startswith("postgresql://"):
@@ -37,7 +39,16 @@ class Settings:
                 raise RuntimeError("Run migrations explicitly before starting production")
         elif not self.database_url.startswith(("sqlite:", "postgresql+psycopg://")):
             raise RuntimeError("Unsupported database URL")
-        if urlsplit(self.public_url).path.rstrip("/") != "/niduvia":
+        try:
+            public = urlsplit(self.public_url)
+            valid_url = (public.scheme in {"https", "http"} and public.hostname and public.username is None
+                         and public.password is None and not public.query and not public.fragment)
+            public.port  # Validate a supplied port without silently accepting malformed URLs.
+        except ValueError as exc:
+            raise RuntimeError("NIDUVIA_PUBLIC_URL is invalid") from exc
+        if not valid_url:
+            raise RuntimeError("NIDUVIA_PUBLIC_URL must be an HTTP(S) origin and /niduvia path")
+        if public.path.rstrip("/") != "/niduvia":
             raise RuntimeError("NIDUVIA_PUBLIC_URL must end in /niduvia")
 
     @property

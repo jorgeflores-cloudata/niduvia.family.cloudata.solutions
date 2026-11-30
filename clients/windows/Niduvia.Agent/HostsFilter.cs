@@ -6,47 +6,65 @@ namespace Niduvia.Agent;
 
 internal static class HostsFilter
 {
-    private const string Begin="# BEGIN NIDUVIA MANAGED RULES";
-    private const string End="# END NIDUVIA MANAGED RULES";
+    private static readonly object writeGate=new();
     private static string HostsPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),@"drivers\etc\hosts");
-    public static (bool Active,string Warning) Apply(Policy policy,bool enabled,string apiBase)
+    public static (bool Active,string Warning) Apply(Policy policy,bool enabled,string apiBase,CancellationToken token=default)
+        =>ApplyToFile(HostsPath,policy,enabled,apiBase,Resolve,token);
+    internal static (bool Active,string Warning) ApplyToFile(string path,Policy policy,bool enabled,string apiBase,Func<string,IPAddress?> resolver,CancellationToken token=default)
     {
-        var current=File.ReadAllText(HostsPath);var clean=RemoveBlock(current);
-        var block=new StringBuilder();
-        var safeSearchSuccess=true;
-        if(enabled)
+        lock(writeGate)
         {
-            var apiHost=new Uri(apiBase).Host;
-            block.AppendLine(Begin);
-            foreach(var domain in PolicyEngine.Domains(policy).Where(d=>d!=apiHost&&!apiHost.EndsWith("."+d,StringComparison.OrdinalIgnoreCase)).Order()) block.Append("0.0.0.0 ").AppendLine(domain);
-            if(policy.SafeSearch)
+            token.ThrowIfCancellationRequested();var original=File.ReadAllBytes(path);
+            var text=Encoding.Latin1.GetString(original);var clean=HostsDocument.WithoutOwnedBlocks(text);
+            var foreign=HostsDocument.Entries(clean);var existing=HostsDocument.Entries(text);
+            var rules=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);var warnings=new List<string>();
+            if(enabled)
             {
-                safeSearchSuccess &= AddSafeSearch(block,"forcesafesearch.google.com",["www.google.com","google.com","www.google.com.pe","google.com.pe"]);
-                safeSearchSuccess &= AddSafeSearch(block,"strict.bing.com",["www.bing.com","bing.com"]);
-                safeSearchSuccess &= AddSafeSearch(block,"restrict.youtube.com",["www.youtube.com","m.youtube.com","youtubei.googleapis.com","youtube.googleapis.com"]);
+                var apiHost=new Uri(apiBase).Host;
+                foreach(var domain in PolicyEngine.Domains(policy).Where(d=>d!=apiHost&&!apiHost.EndsWith("."+d,StringComparison.OrdinalIgnoreCase)).Order())rules[domain]="0.0.0.0";
+                if(policy.SafeSearch)
+                {
+                    AddSafeSearch("forcesafesearch.google.com",["www.google.com","google.com","www.google.com.pe","google.com.pe"]);
+                    AddSafeSearch("strict.bing.com",["www.bing.com","bing.com"]);
+                    AddSafeSearch("restrict.youtube.com",["www.youtube.com","m.youtube.com","youtubei.googleapis.com","youtube.googleapis.com"]);
+                }
+                foreach(var conflict in rules.Keys.Where(k=>foreign.TryGetValue(k,out var address)&&address!=rules[k]).ToArray())
+                {rules.Remove(conflict);warnings.Add("Hay una entrada previa de hosts que impide aplicar todas las reglas de NIDUVIA.");}
             }
-            block.AppendLine(End);
+            var next=HostsDocument.Replace(original,rules.OrderBy(x=>x.Key).Select(x=>x.Value+" "+x.Key),enabled);
+            token.ThrowIfCancellationRequested();
+            if(!original.AsSpan().SequenceEqual(next))AtomicWrite(path,next,token);
+            return(enabled&&warnings.Count==0,string.Join(" ",warnings.Distinct()));
+
+            void AddSafeSearch(string target,string[] aliases)
+            {
+                token.ThrowIfCancellationRequested();IPAddress? address=null;
+                try{address=resolver(target);}catch{}
+                token.ThrowIfCancellationRequested();
+                if(address==null||IPAddress.IsLoopback(address)||address.Equals(IPAddress.Any))
+                {
+                    warnings.Add("No se pudo verificar SafeSearch por DNS; se reintentará automáticamente.");
+                    foreach(var alias in aliases)if(!rules.ContainsKey(alias)&&existing.TryGetValue(alias,out var old)&&IPAddress.TryParse(old,out var parsed)&&!IPAddress.IsLoopback(parsed)&&!parsed.Equals(IPAddress.Any))rules[alias]=old;
+                    return;
+                }
+                foreach(var alias in aliases)rules.TryAdd(alias,address.ToString());
+            }
         }
-        var final=clean.TrimEnd()+Environment.NewLine+(enabled?block.ToString():"");
-        if(current!=final) File.WriteAllText(HostsPath,final,new UTF8Encoding(false));
-        return (enabled&&safeSearchSuccess,safeSearchSuccess?"":"Se aplicaron los dominios restringidos, pero no se pudo resolver SafeSearch. Revisa la conexión DNS y vuelve a aplicar las reglas.");
     }
-    private static bool AddSafeSearch(StringBuilder block,string target,string[] aliases)
+    private static IPAddress? Resolve(string target)
     {
         try
         {
             var task=Dns.GetHostAddressesAsync(target);
-            if(!task.Wait(TimeSpan.FromSeconds(3)))return false;
-            var ip=task.Result.FirstOrDefault(a=>a.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork&&!IPAddress.IsLoopback(a)&&!a.Equals(IPAddress.Any));
-            if(ip==null)return false;
-            block.Append(ip).Append(' ').AppendLine(string.Join(' ',aliases));return true;
-        }catch{return false;}
+            return task.Wait(TimeSpan.FromSeconds(3))?task.Result.FirstOrDefault(a=>a.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork):null;
+        }catch{return null;}
     }
-    public static string RemoveBlock(string input)
+    private static void AtomicWrite(string path,byte[] content,CancellationToken token)
     {
-        var a=input.IndexOf(Begin,StringComparison.Ordinal);if(a<0)return input;
-        var b=input.IndexOf(End,a,StringComparison.Ordinal);if(b<0)throw new InvalidDataException("Bloque NIDUVIA incompleto en hosts; no se modificó el archivo.");
-        return input.Remove(a,b+End.Length-a);
+        var temporary=path+".niduvia-"+Guid.NewGuid().ToString("N")+".tmp";
+        try{File.WriteAllBytes(temporary,content);token.ThrowIfCancellationRequested();File.Replace(temporary,path,null);}
+        finally{if(File.Exists(temporary))File.Delete(temporary);}
     }
-    public static void Clear(){var text=File.ReadAllText(HostsPath);var clean=RemoveBlock(text);if(clean!=text)File.WriteAllText(HostsPath,clean,new UTF8Encoding(false));}
+    public static string RemoveBlock(string input)=>HostsDocument.WithoutOwnedBlocks(input);
+    public static void Clear()=>Apply(new(),false,"https://family.cloudata.solutions/niduvia/api");
 }

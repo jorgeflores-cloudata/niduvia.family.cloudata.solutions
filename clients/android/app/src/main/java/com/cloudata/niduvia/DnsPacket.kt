@@ -2,7 +2,7 @@ package com.cloudata.niduvia
 
 /** Minimal, bounds-checked IPv4/UDP DNS codec; does not inspect HTTPS payloads. */
 object DnsPacket {
-    data class Query(val packet: ByteArray, val dns: ByteArray, val name: String, val type: Int, val questionEnd: Int)
+    data class Query(val packet: ByteArray, val dns: ByteArray, val name: String, val type: Int, val questionEnd: Int, val dnsClass:Int=1)
     private fun u16(b:ByteArray,i:Int)=((b[i].toInt() and 255) shl 8) or (b[i+1].toInt() and 255)
     private fun put16(b:ByteArray,i:Int,n:Int) { b[i]=(n ushr 8).toByte(); b[i+1]=n.toByte() }
     fun parse(packet:ByteArray,length:Int):Query? {
@@ -22,7 +22,7 @@ object DnsPacket {
             labels.add(String(dns,pos,size,Charsets.US_ASCII)); pos+=size
         }
         if(pos+4>dns.size || labels.isEmpty() || labels.joinToString(".").length>253) return null
-        return Query(packet.copyOfRange(0,total),dns,labels.joinToString(".").lowercase(),u16(dns,pos),pos+4)
+        return Query(packet.copyOfRange(0,total),dns,labels.joinToString(".").lowercase(),u16(dns,pos),pos+4,u16(dns,pos+2))
     }
     fun error(q:Query,rcode:Int):ByteArray {
         val d=q.dns.copyOf(q.questionEnd)
@@ -32,7 +32,7 @@ object DnsPacket {
     }
     fun addressAnswer(q:Query,address:ByteArray?):ByteArray {
         val d=error(q,0)
-        if(q.type!=1 || address?.size!=4) return d
+        if(q.type!=1 || q.dnsClass!=1 || address?.size!=4) return d
         val result=d.copyOf(d.size+16); put16(result,6,1)
         var p=d.size
         result[p++]=0xc0.toByte(); result[p++]=12
@@ -64,12 +64,31 @@ object DnsPacket {
         repeat(u16(dns,4).coerceAtMost(20)) { p=skipName(p); if(p<0 || p+4>dns.size) return null; p+=4 }
         repeat(u16(dns,6).coerceAtMost(100)) {
             p=skipName(p); if(p<0 || p+10>dns.size) return null
-            val type=u16(dns,p); val length=u16(dns,p+8); p+=10
+            val type=u16(dns,p); val dnsClass=u16(dns,p+2); val length=u16(dns,p+8); p+=10
             if(p+length>dns.size) return null
-            if(type==1 && length==4) return dns.copyOfRange(p,p+4)
+            if(type==1 && dnsClass==1 && length==4) return dns.copyOfRange(p,p+4)
             p+=length
         }
         return null
+    }
+    fun truncated(dns:ByteArray):Boolean = dns.size>=12 && (dns[2].toInt() and 2)!=0
+    fun responseMatches(request:ByteArray,response:ByteArray):Boolean {
+        if(request.size<12 || response.size<12 || request[0]!=response[0] || request[1]!=response[1] || (response[2].toInt() and 128)==0 || u16(response,4)!=1) return false
+        fun questionEnd(bytes:ByteArray):Int {
+            var p=12
+            while(p<bytes.size) {
+                val n=bytes[p++].toInt() and 255
+                if(n==0) return if(p+4<=bytes.size) p+4 else -1
+                if(n>63 || p+n>bytes.size) return -1
+                p+=n
+            }
+            return -1
+        }
+        val a=questionEnd(request); val b=questionEnd(response)
+        if(a<0 || a!=b) return false
+        fun folded(n:Byte):Int { val v=n.toInt() and 255; return if(v in 65..90)v+32 else v }
+        for(i in 12 until a-4) if(folded(request[i])!=folded(response[i])) return false
+        return request.copyOfRange(a-4,a).contentEquals(response.copyOfRange(b-4,b))
     }
     private fun checksum(b:ByteArray,start:Int,length:Int,initial:Long=0):Int {
         var sum=initial; var p=start

@@ -1,6 +1,7 @@
 from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+import math
 from .models import Base, SchemaVersion
 
 SCHEMA_VERSION = "1.0.0"
@@ -19,6 +20,7 @@ def make_engine(url: str):
         @event.listens_for(engine, "connect")
         def foreign_keys(connection, _):
             connection.execute("PRAGMA foreign_keys=ON")
+            connection.create_function("floor", 1, math.floor, deterministic=True)
     return engine
 
 

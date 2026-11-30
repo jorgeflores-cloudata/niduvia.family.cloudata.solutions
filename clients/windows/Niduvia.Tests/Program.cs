@@ -1,6 +1,9 @@
 using Niduvia.Core;
 using Niduvia.Agent;
 using System.Text.Json;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
 
 var count=0;
 void Check(bool value,string message){if(!value)throw new Exception(message);count++;}
@@ -42,4 +45,134 @@ state.ServerUsage+=5;state.ServerAppUsage["chrome"]+=5;state.PendingEvents.Clear
 Check(state.Used(instant)==105&&state.AppUsed("chrome.exe",instant)==105,"Acknowledged events do not double count after flush");
 Check(state.EffectiveBonus(instant)==15,"Same-day bonus applies");
 Check(state.EffectiveBonus(instant.AddDays(1))==0,"Offline bonus expires at local midnight");
+state.BonusGrants=[new(){Minutes=15,ExpiresAt=instant.AddMinutes(5)},new(){Minutes=10,ExpiresAt=instant.AddMinutes(20)}];
+state.Policy.Timezone="Asia/Tokyo";
+Check(state.EffectiveBonus(instant.AddMinutes(6))==10,"Bonus grants expire by absolute time after a timezone change while offline");
+state.BonusGrants=[];Check(state.EffectiveBonus(instant)==0,"An explicit empty grant list clears earlier bonuses");
+var midnight=DateTimeOffset.Parse("2026-12-01T05:00:03Z");
+var crossing=new AgentState{Policy=new Policy{BedtimeStart="00:00",BedtimeEnd="00:00"}};
+crossing.AddUsage("chrome.exe",5,midnight);
+Check(crossing.DailyUsage["2026-11-30"]==2&&crossing.DailyUsage["2026-12-01"]==3,"Usage is split at local midnight, end exclusive");
+Check(crossing.PendingEvents.Count==2&&crossing.Used(midnight)==3,"Midnight pending usage matches the local current-day counter");
+var queued=new AgentState{Policy=new Policy{BedtimeStart="00:00",BedtimeEnd="00:00"},ServerDay=day,ServerUsage=100};
+queued.AddUsage("chrome.exe",5,instant);
+var sent=queued.PendingEvents.ToArray();
+queued.Acknowledge(sent,new(){Accepted=1},instant);
+queued.Acknowledge(sent,new(){Duplicates=1},instant);
+Check(queued.ServerUsage==105,"Repeated acknowledgment cannot increment the same event twice");
+queued.ReconcilePolicy(queued.Policy,null,105,0,new(){["chrome.exe"]=105},instant);
+Check(queued.Used(instant)==105,"Authoritative snapshot replaces an acknowledgment estimate");
+var rejected=new AgentState{Policy=new Policy{BedtimeStart="00:00",BedtimeEnd="00:00"}};
+rejected.AddUsage("chrome.exe",5,instant);var rejectedBatch=rejected.PendingEvents.ToArray();
+rejected.Acknowledge(rejectedBatch,new(){Rejected=[new(){EventId=rejectedBatch[0].EventId,Reason="timestamp_out_of_range"}]},instant);
+Check(rejected.PendingEvents.Count==0&&rejected.RejectedEvents.Count==1&&rejected.ServerUsage==0,"Rejected event is retained separately and never counted as accepted");
+Check(rejected.UserMessage().Contains("rechazó"),"Rejected event has a visible diagnostic");
+var invalidAck=new AgentState();invalidAck.AddUsage("chrome.exe",5,instant);
+var rejectedAck=false;try{invalidAck.Acknowledge(invalidAck.PendingEvents.ToArray(),new(){Accepted=99},instant);}catch(InvalidDataException){rejectedAck=true;}
+Check(rejectedAck&&invalidAck.PendingEvents.Count==1,"Incomplete acknowledgment keeps the immutable queue");
+var repeatedEstimate=new AgentState{Policy=new Policy(),ServerDay=day,ServerUsage=110};repeatedEstimate.DailyUsage[day]=5;
+repeatedEstimate.ReconcilePolicy(repeatedEstimate.Policy,null,105,0,[],instant);
+Check(repeatedEstimate.Used(instant)==105,"Server snapshot corrects an overestimate after a timeout");
+var zoneChange=new AgentState{Policy=new Policy{Timezone="America/Lima"}};zoneChange.DailyUsage[day]=500;
+zoneChange.ReconcilePolicy(new Policy{Timezone="Asia/Tokyo"},null,10,0,[],instant);
+Check(zoneChange.DailyUsage.Count==0&&zoneChange.Used(instant)==10,"Changing timezone does not reuse counters from another local date");
+var authoritativeDomains=PolicyEngine.Domains(new Policy{Version=2,BlockedCategories=["video"],EffectiveBlockedDomains=["youtube.com"]});
+Check(authoritativeDomains.Contains("youtube.com")&&!authoritativeDomains.Contains("twitch.tv"),"Server category catalog is authoritative for enrolled devices");
+
+var timeoutCalls=0;var recoveredErrors=0;
+using(var life=new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+using(var timeoutClient=new HttpClient(new TestHandler(async (request,token)=>
+{
+    if(Interlocked.Increment(ref timeoutCalls)==1)await Task.Delay(Timeout.InfiniteTimeSpan,token);
+    return new HttpResponseMessage(HttpStatusCode.OK);
+})){Timeout=TimeSpan.FromMilliseconds(50)})
+{
+    await BackgroundLoop.Run(async token=>{using var reply=await timeoutClient.GetAsync("https://test.invalid",token);life.Cancel();},TimeSpan.FromMilliseconds(1),life.Token,_=>recoveredErrors++);
+}
+Check(timeoutCalls==2&&recoveredErrors==1,"A genuine HttpClient timeout does not kill the retry loop");
+
+var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var oldState=new AgentState{DeviceToken="old-token",DeviceId="old",ChildName="Original",Policy=new(){Version=1}};
+var newState=new AgentState{DeviceToken="new-token",DeviceId="new",ChildName="Nuevo",Policy=new(){Version=2}};
+using(var delayedClient=new HttpClient(new TestHandler(async (request,token)=>
+{
+    Check(request.Headers.Authorization?.Parameter=="old-token","In-flight request keeps its original device credentials");
+    entered.TrySetResult();await release.Task.WaitAsync(token);
+    return new HttpResponseMessage(HttpStatusCode.OK){Content=JsonContent.Create(new{policy=new Policy{Version=99},child=new{name="Obsoleto"},usage_today_seconds=999,bonus_minutes=1,app_usage_today_seconds=new Dictionary<string,int>()},options:JsonDefaults.Options)};
+})))
+using(var service=new ProtectionService(oldState,delayedClient,_=>{}))
+{
+    var work=service.Sync(CancellationToken.None);await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));service.ReplaceConfiguration(newState);release.SetResult();await work;
+    Check(ReferenceEquals(service.Snapshot,newState)&&newState.Policy.Version==2&&newState.ChildName=="Nuevo","A prior device response cannot overwrite a new enrollment");
+}
+
+var owned=HostsDocument.Begin+"\n0.0.0.0 old.example\n"+HostsDocument.End+"\n";
+Check(HostsDocument.WithoutOwnedBlocks("# original\n"+owned+owned)=="# original\n","All complete owned blocks are removed");
+var malformed=false;try{HostsDocument.WithoutOwnedBlocks("# original\n"+HostsDocument.Begin+"\n");}catch(InvalidDataException){malformed=true;}
+Check(malformed,"Malformed hosts block is rejected instead of truncating unrelated content");
+var temporary=Path.Combine(Path.GetTempPath(),"niduvia-tests-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temporary);
+var hostsFile=Path.Combine(temporary,"hosts");
+try
+{
+    var original=Encoding.UTF8.GetBytes("# comentario: niño\r\n127.0.0.1 localhost\r\n");File.WriteAllBytes(hostsFile,original);
+    var hp=new Policy{SafeSearch=false,BlockedDomains=["example.com","family.cloudata.solutions"]};
+    var result=HostsFilter.ApplyToFile(hostsFile,hp,true,"https://family.cloudata.solutions/niduvia/api",_=>null);
+    Check(result.Active&&File.ReadAllText(hostsFile).Contains("0.0.0.0 example.com"),"Test-file domain filter is actually written");
+    Check(!File.ReadAllText(hostsFile).Contains("0.0.0.0 family.cloudata.solutions"),"Control API is excluded from blocking");
+    HostsFilter.ApplyToFile(hostsFile,hp,false,"https://family.cloudata.solutions/niduvia/api",_=>null);
+    Check(File.ReadAllBytes(hostsFile).SequenceEqual(original),"Removing rules preserves original UTF-8 comment bytes");
+    using var cancelled=new CancellationTokenSource();cancelled.Cancel();var cancelledWrite=false;
+    try{HostsFilter.ApplyToFile(hostsFile,hp,true,"https://family.cloudata.solutions/niduvia/api",_=>null,cancelled.Token);}catch(OperationCanceledException){cancelledWrite=true;}
+    Check(cancelledWrite&&File.ReadAllBytes(hostsFile).SequenceEqual(original),"Shutdown cancellation prevents a hosts write");
+    hp.SafeSearch=true;
+    var offlineResult=HostsFilter.ApplyToFile(hostsFile,hp,true,"https://family.cloudata.solutions/niduvia/api",_=>null);
+    Check(!offlineResult.Active&&offlineResult.Warning!="","DNS failure cannot report full filtering active");
+    var onlineResult=HostsFilter.ApplyToFile(hostsFile,hp,true,"https://family.cloudata.solutions/niduvia/api",_=>IPAddress.Parse("203.0.113.10"));
+    Check(onlineResult.Active&&File.ReadAllText(hostsFile).Contains("203.0.113.10 www.google.com"),"Unchanged policy can be retried successfully after DNS recovery");
+    File.WriteAllBytes(hostsFile,original);using var interrupted=new CancellationTokenSource();var interruptedWrite=false;
+    try{HostsFilter.ApplyToFile(hostsFile,hp,true,"https://family.cloudata.solutions/niduvia/api",_=>{interrupted.Cancel();return IPAddress.Parse("203.0.113.10");},interrupted.Token);}catch(OperationCanceledException){interruptedWrite=true;}
+    Check(interruptedWrite&&File.ReadAllBytes(hostsFile).SequenceEqual(original),"Cancellation during DNS preparation prevents a late write after service shutdown");
+    File.WriteAllText(hostsFile,"10.0.0.1 example.com\n");hp.SafeSearch=false;
+    var conflict=HostsFilter.ApplyToFile(hostsFile,hp,true,"https://family.cloudata.solutions/niduvia/api",_=>null);
+    Check(!conflict.Active&&File.ReadAllText(hostsFile).StartsWith("10.0.0.1 example.com"),"Existing conflicting entries are preserved and reported");
+}
+finally
+{
+    File.Delete(hostsFile);
+    for(var retry=0;;retry++)try{Directory.Delete(temporary);break;}catch(IOException)when(retry<5){await Task.Delay(50);}
+}
+var stateCleaned=false;var cleanupResult=Niduvia.Agent.Program.RunCleanup(()=>{},()=>throw new IOException("test hosts failure"),()=>stateCleaned=true,_=>{});
+Check(cleanupResult==1&&stateCleaned,"Cleanup reports failure but still removes device state independently");
+var durableOld=new AgentState{DeviceId="old"};using(var failedStoreClient=new HttpClient(new TestHandler((_,_)=>throw new InvalidOperationException("Not used"))))
+using(var failedStoreService=new ProtectionService(durableOld,failedStoreClient,_=>throw new IOException("Disk full")))
+{
+    var persistFailed=false;try{failedStoreService.ReplaceConfiguration(new(){DeviceId="replacement"});}catch(IOException){persistFailed=true;}
+    Check(persistFailed&&ReferenceEquals(failedStoreService.Snapshot,durableOld),"Failed persistence cannot replace the enrolled state in memory");
+}
+var commandsAfterRejectedUpload=false;var honestCapabilities=false;
+var pendingState=new AgentState{DeviceToken="test-token",Policy=new Policy{Version=1}};pendingState.AddUsage("chrome.exe",5,instant);
+using(var rejectedClient=new HttpClient(new TestHandler(async(request,token)=>
+{
+    if(request.RequestUri!.AbsolutePath.EndsWith("/events"))return new HttpResponseMessage(HttpStatusCode.UnprocessableEntity);
+    if(request.RequestUri.AbsolutePath.EndsWith("/policy"))
+    {
+        commandsAfterRejectedUpload=true;
+        return new HttpResponseMessage(HttpStatusCode.OK){Content=JsonContent.Create(new{policy=new Policy{Version=2,Paused=true},child=new{name="Test"},usage_today_seconds=0,bonus_minutes=0,bonus_grants=Array.Empty<BonusGrant>(),app_usage_today_seconds=new Dictionary<string,int>()},options:JsonDefaults.Options)};
+    }
+    using var heartbeat=JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+    honestCapabilities=!heartbeat.RootElement.GetProperty("permissions").GetProperty("foreground_monitor").GetBoolean()&&heartbeat.RootElement.GetProperty("status").GetString()!="protected";
+    return new HttpResponseMessage(HttpStatusCode.OK);
+})))
+using(var pendingService=new ProtectionService(pendingState,rejectedClient,_=>{}))
+{
+    await pendingService.Sync(CancellationToken.None);
+    Check(commandsAfterRejectedUpload&&pendingState.Policy.Paused&&pendingState.PendingEvents.Count==1,"An invalid event batch never prevents new parent rules or discards its events");
+    Check(honestCapabilities,"Heartbeat never asserts a missing foreground monitor is active");
+}
 Console.WriteLine($"NIDUVIA policy tests: {count} passed.");
+
+sealed class TestHandler(Func<HttpRequestMessage,CancellationToken,Task<HttpResponseMessage>> action):HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)=>action(request,cancellationToken);
+}

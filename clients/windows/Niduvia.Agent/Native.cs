@@ -6,6 +6,10 @@ using System.Text;
 namespace Niduvia.Agent;
 
 internal record UserSession(int Id,string Sid,string Name,bool Active);
+internal record UserAccount(string Name,string Sid,bool? IsAdministrator)
+{
+    public override string ToString()=>Name+(IsAdministrator switch{true=>" — Administrador (no apta)",false=>" — Estándar",_=>" — Permisos sin verificar"});
+}
 internal static class Native
 {
     [StructLayout(LayoutKind.Sequential)] private struct WtsSession { public int Id; public IntPtr Station; public int State; }
@@ -26,10 +30,12 @@ internal static class Native
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput input);
     [DllImport("kernel32.dll")] public static extern bool GetNamedPipeClientProcessId(IntPtr pipe,out uint pid);
     [DllImport("kernel32.dll")] public static extern bool GetNamedPipeServerProcessId(IntPtr pipe,out uint pid);
+    [DllImport("netapi32.dll",CharSet=CharSet.Unicode)] private static extern int NetUserGetLocalGroups(string? server,string user,int level,int flags,out IntPtr buffer,int maximum,out int read,out int total);
+    [DllImport("netapi32.dll")] private static extern int NetApiBufferFree(IntPtr buffer);
     public static List<UserSession> Sessions()
     {
         var results=new List<UserSession>();
-        if(!WTSEnumerateSessions(IntPtr.Zero,0,1,out var pointer,out var count)) return results;
+        if(!WTSEnumerateSessions(IntPtr.Zero,0,1,out var pointer,out var count)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         try
         {
             for(var i=0;i<count;i++)
@@ -37,7 +43,8 @@ internal static class Native
                 var data=Marshal.PtrToStructure<WtsSession>(pointer+i*Marshal.SizeOf<WtsSession>());
                 var name=SessionValue(data.Id,5);var domain=SessionValue(data.Id,7);
                 if(string.IsNullOrWhiteSpace(name)) continue;
-                try { var account=new NTAccount(string.IsNullOrEmpty(domain)?name:domain+"\\"+name); var sid=(SecurityIdentifier)account.Translate(typeof(SecurityIdentifier)); results.Add(new(data.Id,sid.Value,account.Value,data.State==0)); } catch(IdentityNotMappedException) { }
+                try { var account=new NTAccount(string.IsNullOrEmpty(domain)?name:domain+"\\"+name); var sid=(SecurityIdentifier)account.Translate(typeof(SecurityIdentifier)); results.Add(new(data.Id,sid.Value,account.Value,data.State==0)); }
+                catch(IdentityNotMappedException) {results.Add(new(data.Id,"",name,data.State==0));}
             }
         } finally {WTSFreeMemory(pointer);}
         return results;
@@ -69,14 +76,29 @@ internal static class Native
     }
     public static bool IsAdministrator()=>new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     public static string CurrentSid()=>WindowsIdentity.GetCurrent().User?.Value??"";
-    public static List<(string Name,string Sid)> LocalUsers()
+    public static bool? IsAdministratorAccount(string sid)
     {
-        var result=new List<(string,string)>();
+        IntPtr buffer=IntPtr.Zero;
+        try
+        {
+            var name=((NTAccount)new SecurityIdentifier(sid).Translate(typeof(NTAccount))).Value;
+            var admin=((NTAccount)new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null).Translate(typeof(NTAccount))).Value.Split('\\').Last();
+            var status=NetUserGetLocalGroups(null,name,0,1,out buffer,-1,out var read,out _);
+            if(status!=0)return null;
+            for(var i=0;i<read;i++)if(string.Equals(Marshal.PtrToStringUni(Marshal.ReadIntPtr(buffer,i*IntPtr.Size)),admin,StringComparison.OrdinalIgnoreCase))return true;
+            return false;
+        }
+        catch{return null;}
+        finally{if(buffer!=IntPtr.Zero)NetApiBufferFree(buffer);}
+    }
+    public static List<UserAccount> LocalUsers()
+    {
+        var result=new List<UserAccount>();
         // Local user profiles are already SID-keyed by Windows; no shell or directory dependency is needed.
         using var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList");
-        if(key!=null) foreach(var sid in key.GetSubKeyNames().Where(k=>k.StartsWith("S-1-5-21-")))
-            try{result.Add((((NTAccount)new SecurityIdentifier(sid).Translate(typeof(NTAccount))).Value,sid));}catch{}
-        foreach(var session in Sessions()) if(!result.Any(u=>u.Item2==session.Sid))result.Add((session.Name,session.Sid));
-        return result.OrderBy(u=>u.Item1).ToList();
+        if(key!=null)foreach(var sid in key.GetSubKeyNames().Where(k=>k.StartsWith("S-1-",StringComparison.Ordinal)))
+            try{var identity=new SecurityIdentifier(sid);if(identity.IsAccountSid())result.Add(new(((NTAccount)identity.Translate(typeof(NTAccount))).Value,sid,IsAdministratorAccount(sid)));}catch{}
+        try{foreach(var session in Sessions())if(session.Sid!=""&&!result.Any(u=>u.Sid==session.Sid))result.Add(new(session.Name,session.Sid,IsAdministratorAccount(session.Sid)));}catch(System.ComponentModel.Win32Exception){/* Keep the profiles that Windows already exposed. */}
+        return result.OrderBy(u=>u.Name).ToList();
     }
 }

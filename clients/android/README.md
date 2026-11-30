@@ -1,10 +1,12 @@
-# Niduvia para Android 1.0.0
+# Niduvia para Android 1.0.1
+
+Esta actualización conserva el identificador del piloto y su certificado para actualizar instalaciones 1.0.0. La revisión de funciones, correcciones y pruebas está en [AUDIT-1.0.1.md](AUDIT-1.0.1.md). Incluye contabilidad de uso transaccional, bonos con vencimiento absoluto, prioridad de SOS, manejo de consentimiento y comprobaciones DNS adicionales.
 
 Cliente Android nativo para el perfil infantil. El adulto administra la familia desde `https://family.cloudata.solutions/niduvia` y genera un código temporal para vincular el teléfono. Los tokens de dispositivo, la política y la cola local se cifran mediante AES-GCM con una clave de Android Keystore. La aplicación no usa cuentas de Dova ni sus servicios.
 
 ## Instalación del piloto
 
-1. Descarga el APK **Niduvia-1.0.0-android-pilot.apk** del canal oficial de tu familia. Es una compilación de piloto firmada con certificado de desarrollo, distinta de una distribución comercial en Google Play.
+1. Descarga el APK **Niduvia-1.0.1-android-pilot.apk** del canal oficial de tu familia. Es una compilación de piloto firmada con certificado de desarrollo, distinta de una distribución comercial en Google Play.
 2. Instálalo en Android 8 o posterior. Android pedirá permiso para instalar desde el origen elegido.
 3. En el panel web, crea el perfil infantil y elige vincular un dispositivo Android. El código vence y sólo se puede utilizar una vez.
 4. Abre Niduvia, introduce el código y el nombre del teléfono. La dirección predeterminada de API es `https://family.cloudata.solutions/niduvia/api`.

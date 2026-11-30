@@ -1,4 +1,4 @@
-# Niduvia server 1.0.0
+# Niduvia server 1.0.2
 
 Python 3.11 or later, FastAPI and PostgreSQL. The parent API and device API are independent of every other Cloudata product. Routes start at `/niduvia/api`; the web entry point is `/niduvia/`.
 
@@ -7,6 +7,8 @@ Python 3.11 or later, FastAPI and PostgreSQL. The parent API and device API are 
 Install `requirements.txt` in the release virtual environment. Set the values in `.env.example` using a protected environment file, with a generated database password. Provision a dedicated database and runtime role; do not use a PostgreSQL superuser for the application.
 
 Run migrations with a database-owner/migration role, then start the API with the restricted runtime role. There is no default password and production never auto-creates tables. The schema is versioned; the initial migration is additive and rejects a different known version instead of downgrading it.
+
+The 1.0.2 functional audit keeps database schema version 1.0.0; no schema migration or production data rewrite is required for this patch.
 
 ```sh
 PYTHONPATH=backend python -m niduvia.cli migrate
@@ -26,8 +28,11 @@ Serve TLS at Nginx and proxy `/niduvia/` unchanged to the loopback service; do n
 - Event batches are idempotent, bounded to 100 entries and 300 seconds per usage sample. Timestamps must include a zone. Events older than 31 days or more than five minutes into the future are individually rejected with `timestamp_out_of_range` so an old event does not stall synchronization of an entire offline queue. Events never contain keystrokes, messages, audio or screenshots.
 - Location events require an enabled child policy and a device reporting location permission. Geofence alerts are produced on inside/outside transitions. First location establishes the baseline; it does not generate an exit event.
 - Daily limits and extra-time expiry use the child's IANA time zone. Usage is summed across the child's devices. Agents must keep enforcing their cached policy and queue unsent usage when offline; the server cannot verify an offline device's state.
+- Policy responses also include `bonus_grants`, with each active grant's minutes and absolute UTC expiry. Clients 1.0.2 should use these expiries while offline, including after a time-zone change. `bonus_minutes` remains available for older clients.
+- A usage event's `occurred_at` is the end of its interval. The server splits whole-second durations across local midnight, including daylight-saving days. An event ending exactly at midnight belongs to the previous day. Clients should use the same convention and keep IDs unchanged when retrying.
 - Category filtering uses a small explicit starter domain list, not a commercial classification feed or encrypted-page inspection. Both the UI and API identify this limitation.
 - In-memory rate limits reset on process restart and are per worker. Run one worker in the pilot; add shared rate limiting before horizontal scaling. The API trusts the enrolled agent's reported usage and location; this is not tamper-proof against an administrator/rooted device.
+- Reports and accepted offline events cover the last 31 days, but this is not an automatic retention/deletion policy. Stored events and alerts are not automatically purged. An operator must agree a retention policy with the owner before scheduling deletion; this release does not silently delete family history.
 
 ## Downloads
 
@@ -40,6 +45,8 @@ SQLite is supported only when `NIDUVIA_ENV=development` or `test`. For local tes
 ```sh
 PYTHONPATH=backend pytest backend/tests -q
 ```
+
+To run the same suite against PostgreSQL in CI, provision a disposable PostgreSQL 15 service and a database such as `niduvia_test_ci`. Set `NIDUVIA_TEST_POSTGRES_URL=postgresql+psycopg://postgres:<test-password>@127.0.0.1:5432/niduvia_test_ci`. The fixture refuses non-loopback hosts and names without the `niduvia_test` prefix, creates a unique schema per test, and drops only that schema. It never reads `NIDUVIA_DATABASE_URL` for test selection. No PostgreSQL test may point at a production database or a tunnel to one.
 
 The tests cover independent families, login/logout, CSRF rejection, enrollment and token revocation, event idempotency and bounds, extra time, policy conflicts, initial setup, and location consent. Database backups and restore drills are operational requirements; no live backup task is silently installed by the API.
 

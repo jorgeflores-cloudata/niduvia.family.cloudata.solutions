@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import math
 import time
 from zoneinfo import ZoneInfo
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from .models import Alert, Child, Device, Event, Policy, TimeRequest, Geofence, GeofenceState
 from .schemas import PolicyInput
 
@@ -43,29 +43,48 @@ def policy_dict(row: Policy):
 
 
 def day_bounds(policy, now=None):
-    local = datetime.fromtimestamp(now or time.time(), ZoneInfo(policy.data.get("timezone", "America/Lima")))
+    local = datetime.fromtimestamp(time.time() if now is None else now, ZoneInfo(policy.data.get("timezone", "America/Lima")))
     start = local.replace(hour=0, minute=0, second=0, microsecond=0)
     return start.timestamp(), (start + timedelta(days=1)).timestamp()
 
 
-def usage_budget(db, child_id, policy, now=None):
-    now = now or time.time()
-    start, end = day_bounds(policy, now)
-    rows = db.execute(select(Event.app_name, func.sum(Event.duration_seconds)).where(
-        Event.child_id == child_id, Event.type == "usage", Event.occurred_at >= start, Event.occurred_at < end
+def usage_by_app(db, child_id, start, end):
+    """Usage timestamps end an interval; split intervals across local midnights.
+
+    Floor once to whole seconds so adjacent daily totals conserve the integer
+    duration reported by agents, including during daylight-saving transitions.
+    """
+    finished = func.floor(Event.occurred_at)
+    began = finished - Event.duration_seconds
+    clipped_finish = case((finished > end, end), else_=finished)
+    clipped_start = case((began < start, start), else_=began)
+    overlap = case((clipped_finish > clipped_start, clipped_finish-clipped_start), else_=0)
+    rows = db.execute(select(Event.app_name,func.sum(overlap)).where(
+        Event.child_id==child_id,Event.type=="usage",Event.occurred_at>=start,
+        Event.occurred_at<end+300,began<end
     ).group_by(Event.app_name)).all()
-    app_usage = {name: int(seconds) for name,seconds in rows if name}
-    total = min(sum(app_usage.values()), 86400)
-    bonus = int(db.scalar(select(func.coalesce(func.sum(TimeRequest.approved_minutes), 0)).where(
+    return {name:int(seconds) for name,seconds in rows if name and seconds}
+
+
+def usage_budget(db, child_id, policy, now=None):
+    now = time.time() if now is None else now
+    start, end = day_bounds(policy, now)
+    app_usage = usage_by_app(db,child_id,start,end)
+    # This is cumulative use across devices, so concurrent use and DST days can
+    # legitimately exceed 24 hours. Clamping would hide use and defeat bonuses.
+    total = sum(app_usage.values())
+    grant_rows = db.execute(select(TimeRequest.approved_minutes,TimeRequest.bonus_expires_at).where(
         TimeRequest.child_id == child_id, TimeRequest.status == "approved", TimeRequest.bonus_expires_at > now
-    )) or 0)
+    ).order_by(TimeRequest.bonus_expires_at)).all()
+    bonus = sum(int(minutes) for minutes,_ in grant_rows)
+    bonus_grants = [{"minutes":int(minutes),"expires_at":iso(expiry)} for minutes,expiry in grant_rows]
     remaining = max(0, (policy.data["daily_limit_minutes"] + bonus) * 60 - total)
     local = datetime.fromtimestamp(now, ZoneInfo(policy.data["timezone"]))
     hm = local.strftime("%H:%M")
     begin, finish = policy.data["bedtime_start"], policy.data["bedtime_end"]
     bedtime = (begin <= hm < finish if begin < finish else hm >= begin or hm < finish) if begin != finish else False
     reason = "paused" if policy.data["paused"] else "bedtime" if bedtime else "daily_limit" if remaining == 0 else None
-    return {"usage_today_seconds":total,"bonus_minutes":bonus,"remaining_seconds":remaining,
+    return {"usage_today_seconds":total,"bonus_minutes":bonus,"bonus_grants":bonus_grants,"remaining_seconds":remaining,
             "app_usage_today":app_usage,"app_usage_today_seconds":app_usage,"in_bedtime":bedtime,"blocking_reason":reason}
 
 
@@ -82,7 +101,7 @@ def device_dict(db, device):
         event = db.scalar(select(Event).where(Event.device_id==device.id,Event.type=="location").order_by(Event.occurred_at.desc()).limit(1))
         if event:
             location = {"latitude":event.latitude,"longitude":event.longitude,"occurred_at":iso(event.occurred_at)}
-            accuracy = event.payload.get("accuracy_meters")
+            accuracy = (event.payload or {}).get("accuracy_meters")
             if type(accuracy) in {int,float} and math.isfinite(accuracy) and accuracy>=0:
                 location["accuracy_meters"] = accuracy
     return {"id":device.id,"child_id":device.child_id,"platform":device.platform,"name":device.name,
@@ -117,11 +136,22 @@ def add_alert(db, device, kind, message, throttle=60):
 
 def location_event(db, device, event):
     child = db.get(Child, device.child_id)
+    accuracy = (event.payload or {}).get("accuracy_meters")
+    if accuracy is None:
+        accuracy = 0
+    elif type(accuracy) not in {int,float} or not math.isfinite(accuracy) or accuracy<0:
+        # Compatibility for previously stored data or older clients. Unknown
+        # malformed precision must not crash a batch or create a false crossing.
+        return
     for fence in db.scalars(select(Geofence).where(Geofence.child_id == device.child_id)):
         lat1,lat2 = math.radians(fence.latitude),math.radians(event.latitude)
         dlat,dlon = lat2-lat1,math.radians(event.longitude-fence.longitude)
         a = math.sin(dlat/2)**2+math.cos(lat1)*math.cos(lat2)*math.sin(dlon/2)**2
         distance = 6371000*2*math.asin(min(1,math.sqrt(a)))
+        # A location whose uncertainty crosses the boundary cannot establish a
+        # reliable enter/exit transition. Keep the last reliable state.
+        if accuracy > 0 and abs(distance-fence.radius_meters) <= accuracy:
+            continue
         inside = distance <= fence.radius_meters
         old = db.get(GeofenceState,(fence.id,device.id))
         if old and event.occurred_at <= old.observed_at:
@@ -129,7 +159,11 @@ def location_event(db, device, event):
         # An initial location establishes the baseline; only a transition alerts.
         if old is not None and old.inside != inside:
             action = "entró en" if inside else "salió de"
-            add_alert(db,device,"geofence",f"{child.name} {action} {fence.name}.")
+            message = f"{child.name} {action} {fence.name}."
+            if time.time()-event.occurred_at>300:
+                message += f" Reporte pendiente del {iso(event.occurred_at)}."
+            # Independent zones/transitions must not suppress each other.
+            add_alert(db,device,"geofence",message,throttle=0)
         if old is None:
             db.add(GeofenceState(fence_id=fence.id,device_id=device.id,inside=inside,observed_at=event.occurred_at))
         else:

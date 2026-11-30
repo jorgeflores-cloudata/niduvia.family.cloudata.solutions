@@ -18,7 +18,7 @@ class ApiClient(private val baseUrl: String, private val token: String = "") {
             c.connectTimeout = 12_000; c.readTimeout = 18_000
             c.instanceFollowRedirects = false
             c.setRequestProperty("Accept","application/json")
-            c.setRequestProperty("User-Agent","Niduvia-Android/1.0.0")
+            c.setRequestProperty("User-Agent","Niduvia-Android/${BuildConfig.VERSION_NAME}")
             if (token.isNotEmpty()) c.setRequestProperty("Authorization","Bearer $token")
             if (body != null) {
                 c.requestMethod = "POST"; c.doOutput = true

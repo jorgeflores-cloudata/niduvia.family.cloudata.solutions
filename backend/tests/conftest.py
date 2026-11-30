@@ -1,7 +1,12 @@
 from pathlib import Path
+import os
 import sys
+import uuid
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
+from sqlalchemy.schema import CreateSchema, DropSchema
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from niduvia.config import Settings
@@ -12,9 +17,34 @@ ORIGIN = "http://testserver"
 
 @pytest.fixture
 def app(tmp_path):
-    return create_app(Settings(environment="test",database_url="sqlite:///:memory:",
+    # Only this explicit variable opts into PostgreSQL. Never reuse the runtime
+    # NIDUVIA_DATABASE_URL, which could point to a real application's database.
+    postgres = os.getenv("NIDUVIA_TEST_POSTGRES_URL")
+    database_url = "sqlite:///:memory:"
+    admin_engine = None
+    schema = None
+    if postgres:
+        url = make_url(postgres)
+        if url.get_backend_name() != "postgresql" or url.host not in {"localhost","127.0.0.1","::1"} or not (url.database or "").startswith("niduvia_test"):
+            raise RuntimeError("PostgreSQL tests require a loopback host and a dedicated database named niduvia_test...")
+        # Discard connection query overrides, particularly host/service/search_path.
+        url = url.set(drivername="postgresql+psycopg",query={})
+        admin_engine = create_engine(url)
+        schema = "niduvia_test_"+uuid.uuid4().hex
+        with admin_engine.begin() as conn:
+            conn.execute(CreateSchema(schema))
+        database_url = url.update_query_dict({"options":"-csearch_path="+schema}).render_as_string(hide_password=False)
+    application = create_app(Settings(environment="test",database_url=database_url,
         public_url=ORIGIN+"/niduvia",allow_registration=True,auto_migrate=True,
         web_dir=tmp_path/"web",downloads_dir=tmp_path/"downloads"))
+    try:
+        yield application
+    finally:
+        application.state.engine.dispose()
+        if admin_engine is not None:
+            with admin_engine.begin() as conn:
+                conn.execute(DropSchema(schema,cascade=True))
+            admin_engine.dispose()
 
 
 @pytest.fixture
