@@ -134,13 +134,26 @@ async function main(){
   dom.window.location.hash='/downloads';await wait(()=>dom.window.document.querySelector('#main h1')?.textContent.includes('Tres pasos'),'downloads');assert.equal(dom.window.document.querySelectorAll('a[href$=".exe"],a[href$=".apk"]').length,0,'missing downloads are not invented');
   const downloadsDir = env.NIDUVIA_DOWNLOADS_DIR;
   mkdirSync(downloadsDir);
-  const testInstaller = Buffer.from('temporary fixture for the download listing');
-  const filename = 'Niduvia-Setup-1.0.2-win-x64.exe';
-  writeFileSync(path.join(downloadsDir,filename),testInstaller);
-  writeFileSync(path.join(downloadsDir,'manifest.json'),JSON.stringify({artifacts:[{filename,platform:'windows',version:'1.0.2',sha256:createHash('sha256').update(testInstaller).digest('hex')}]}));
+  const installers = [
+    {filename:'Faro-Setup-1.0.4-win-x64.exe',platform:'windows',version:'1.0.4'},
+    {filename:'Faro-1.0.3-android-pilot.apk',platform:'android',version:'1.0.3'},
+  ];
+  for (const installer of installers) {
+    const payload = Buffer.from(`temporary fixture for ${installer.platform}`);
+    writeFileSync(path.join(downloadsDir,installer.filename),payload);
+    installer.sha256 = createHash('sha256').update(payload).digest('hex');
+  }
+  writeFileSync(path.join(downloadsDir,'manifest.json'),JSON.stringify({artifacts:installers}));
   await dom.window.eval('route()');
-  assert.ok(dom.window.document.querySelector(`a[href$="${filename}"]`).textContent.includes('1.0.2'));
-  assert.equal(new URL(dom.window.document.querySelector(`a[href$="${filename}"]`).href).pathname,'/niduvia/downloads/'+filename);
+  for (const {filename,version} of installers) {
+    const link = dom.window.document.querySelector(`a[href$="${filename}"]`);
+    assert.ok(link?.textContent.includes(version));
+    const url = new URL(link.href);
+    assert.equal(url.pathname,`/niduvia/downloads/${filename}`);
+    const response = await request(url.pathname);
+    assert.ok(response.ok);
+    assert.ok(response.headers.get('content-disposition').includes(`filename="${filename}"`));
+  }
   assert.ok(dom.window.document.querySelector('#main').textContent.includes('Instala Faro'));
 
   dom.window.location.hash='/account';

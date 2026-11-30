@@ -5,7 +5,13 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or (Get-Service -Name Niduvia -ErrorAction S
 
 $artifacts = Join-Path $PSScriptRoot '..\..\artifacts\windows'
 $artifact = Get-Content -LiteralPath (Join-Path $artifacts 'artifact.json') -Raw | ConvertFrom-Json
+if ($artifact.filename -cne "Faro-Setup-$($artifact.version)-win-x64.exe") {
+    throw 'The published installer must use the canonical Faro filename.'
+}
 $installer = Join-Path $artifacts $artifact.filename
+if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $artifact.sha256) {
+    throw 'The Faro installer checksum does not match artifact.json.'
+}
 $installDirectory = Join-Path $env:ProgramFiles 'Cloudata\Niduvia'
 $agent = Join-Path $installDirectory 'Niduvia.exe'
 $uninstaller = Join-Path $installDirectory 'Uninstall.exe'
@@ -15,8 +21,8 @@ $faroShortcut = Join-Path $commonPrograms 'Faro de Cloudata\Configurar Faro.lnk'
 $legacyShortcut = Join-Path $commonPrograms 'NIDUVIA\Configurar NIDUVIA.lnk'
 $uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Niduvia'
 $expectedImagePath = '"' + $agent + '" --service'
-$baselineVersion = '1.0.2'
-$baselineHash = 'edeab130e1ddb4ee16224e48beed17de763f4a7cfd5862ebc7b4199a30bf9ec8'
+$baselineVersion = '1.0.3'
+$baselineHash = '8ddb81c4d9cee123525767dbcbfe8e2559e165e33764ff738eb7921d42d0c9cf'
 $baseline = Join-Path $env:RUNNER_TEMP 'niduvia-baseline.exe'
 $baselineUrl = "https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases/download/v$baselineVersion/Niduvia-Setup-$baselineVersion-win-x64.exe"
 Invoke-WebRequest -UseBasicParsing -Uri $baselineUrl -OutFile $baseline
@@ -39,13 +45,13 @@ function Get-DominantIconColor([Drawing.Icon]$Icon) {
     } finally { $bitmap.Dispose() }
 }
 
-function Assert-NiduviaIcon([string]$Binary) {
+function Assert-FaroIcon([string]$Binary) {
     $icon = [Drawing.Icon]::ExtractAssociatedIcon($Binary)
     try {
         $brand = [Drawing.Icon]::new((Join-Path $PSScriptRoot 'Niduvia.Agent\niduvia.ico'), $icon.Width, $icon.Height)
         try {
             if ((Get-DominantIconColor $icon) -ne (Get-DominantIconColor $brand)) {
-                throw 'The application icon does not match the Niduvia brand.'
+                throw 'The application icon does not match the Faro brand.'
             }
         } finally { $brand.Dispose() }
     } finally { $icon.Dispose() }
@@ -74,7 +80,12 @@ function Install-AndCheck([string]$Package, [string]$Version) {
         if (!(Test-Path -LiteralPath $faroShortcut) -or (Test-Path -LiteralPath $legacyShortcut)) {
             throw 'The Start menu did not migrate to Configurar Faro.'
         }
-        Assert-NiduviaIcon $uninstaller
+        if ((Get-Item -LiteralPath $agent).VersionInfo.ProductName -ne 'Faro de Cloudata' -or
+            (Get-Item -LiteralPath $agent).VersionInfo.FileDescription -ne 'Faro de Cloudata') {
+            throw 'The installed application does not show the Faro product name and description.'
+        }
+        Assert-FaroIcon $agent
+        Assert-FaroIcon $uninstaller
         $diagnostics = Join-Path $env:RUNNER_TEMP 'niduvia-diagnostics.json'
         $probe = Start-Process -FilePath $agent -ArgumentList '--diagnostics' -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $diagnostics
         if ($probe.ExitCode -ne 0) { throw "The service diagnostics returned $($probe.ExitCode)." }
@@ -111,8 +122,9 @@ function Read-LocalState {
 }
 
 try {
-    Assert-NiduviaIcon $installer
-    if ((Get-Item -LiteralPath $installer).VersionInfo.ProductName -ne 'Faro de Cloudata') { throw 'The installer has the wrong product name.' }
+    Assert-FaroIcon $installer
+    if ((Get-Item -LiteralPath $installer).VersionInfo.ProductName -ne 'Faro de Cloudata' -or
+        (Get-Item -LiteralPath $installer).VersionInfo.FileDescription -ne 'Instalador de Faro de Cloudata') { throw 'The installer has the wrong Faro product name or description.' }
     Install-AndCheck $installer $artifact.version
     Install-AndCheck $installer $artifact.version
     Uninstall-AndCheck
@@ -127,7 +139,6 @@ try {
     if ($baselineState.device_token) { throw 'The runner must remain unenrolled.' }
     $baselineState.child_name = 'Windows upgrade fixture'
     $baselineState.policy.daily_limit_minutes = 47
-    $baselineState.account_eligible = $false
     $clear = [Text.Encoding]::UTF8.GetBytes(($baselineState | ConvertTo-Json -Depth 25 -Compress))
     $encrypted = [Security.Cryptography.ProtectedData]::Protect($clear, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)
     [IO.File]::WriteAllBytes($stateFile, $encrypted)

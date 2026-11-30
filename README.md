@@ -18,12 +18,12 @@ Los códigos son de un solo uso y caducan a los diez minutos. La contraseña del
 
 Los archivos y sus SHA-256 se publican en [GitHub Releases](https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases) y en el panel autenticado.
 
-- **Windows 11 x64:** `Niduvia-Setup-1.0.3-win-x64.exe`. Instalador autónomo, sin firma Authenticode. Admite cuentas administradoras y reconoce una instalación existente.
-- **Android 8 o posterior:** `Niduvia-1.0.2-android-pilot.apk`. APK firmado para el piloto con certificado de desarrollo e identificador `com.cloudata.niduvia.debug`.
+- **Windows 11 x64:** `Faro-Setup-1.0.4-win-x64.exe`. Instalador autónomo, sin firma Authenticode. Admite cuentas administradoras y reconoce una instalación existente.
+- **Android 8 o posterior:** `Faro-1.0.3-android-pilot.apk`. APK firmado para el piloto con certificado de desarrollo e identificador `com.cloudata.niduvia.debug`.
 
 Desde la aplicación, pulsa **Buscar actualizaciones** para abrir la descarga oficial de una versión más reciente. Ejecuta el instalador o APK sobre la instalación existente y acepta **Actualizar**. El vínculo y la configuración local se conservan.
 
-Faro de Cloudata es el nuevo nombre visible de Niduvia. Los archivos de descarga conservan sus nombres técnicos para que el canal de actualización reconozca las versiones.
+Si tienes Windows 1.0.3, Android 1.0.2 o una versión anterior, descarga esta actualización desde el panel o GitHub y aplícala sobre la instalación existente. Desde estas versiones, **Buscar actualizaciones** reconoce los archivos de Faro.
 
 La versión Android de distribución (`com.cloudata.niduvia`) necesita una clave de firma definitiva y revisión para las tiendas. No se debe instalar un APK unsigned. No se han validado todavía los controles en dispositivos físicos de todas las versiones y fabricantes.
 

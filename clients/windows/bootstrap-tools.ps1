@@ -37,4 +37,4 @@ if (-not (Get-ChildItem -LiteralPath $nsisDir -Recurse -Filter makensis.exe -Err
     if (-not $valid) { throw 'NSIS archive did not match the pinned upstream SHA256.' }
     Expand-Archive -LiteralPath $archive -DestinationPath $nsisDir -Force
 }
-Write-Output 'Local build tools are ready. No NIDUVIA service has been installed.'
+Write-Output 'Local build tools are ready. No Faro service has been installed.'

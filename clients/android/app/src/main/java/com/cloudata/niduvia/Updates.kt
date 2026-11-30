@@ -21,7 +21,7 @@ data class AppUpdate(val version:NumericVersion,val releaseTag:String,val fileNa
 object UpdateChannel {
     const val API_URL="https://api.github.com/repos/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases?per_page=15"
     private const val DOWNLOAD_ROOT="https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases/download/"
-    private val assetPattern=Regex("Niduvia-([0-9]+\\.[0-9]+\\.[0-9]+)-android-pilot\\.apk")
+    private val assetPattern=Regex("(Faro|Niduvia)-([0-9]+\\.[0-9]+\\.[0-9]+)-android-pilot\\.apk")
     fun select(releases:JSONArray,installedVersion:String):AppUpdate? {
         val installed=NumericVersion.parse(installedVersion) ?: throw IllegalArgumentException("La versión instalada no es válida.")
         val candidates=mutableListOf<Pair<AppUpdate,NumericVersion>>()
@@ -37,7 +37,7 @@ object UpdateChannel {
                 if(asset.optString("state")!="uploaded" || asset.optLong("size")<=0) continue
                 val name=asset.optString("name")
                 val match=assetPattern.matchEntire(name) ?: continue
-                val version=NumericVersion.parse(match.groupValues[1]) ?: continue
+                val version=NumericVersion.parse(match.groupValues[2]) ?: continue
                 if(version<=installed) continue
                 val officialUrl="$DOWNLOAD_ROOT$tag/$name"
                 // The public API must describe this exact repository asset. Never open an arbitrary supplied URL.
@@ -45,7 +45,8 @@ object UpdateChannel {
                 candidates.add(AppUpdate(version,tag,name,officialUrl) to productVersion)
             }
         }
-        return candidates.maxWithOrNull(compareBy<Pair<AppUpdate,NumericVersion>> { it.first.version }.thenBy { it.second })?.first
+        return candidates.maxWithOrNull(compareBy<Pair<AppUpdate,NumericVersion>> { it.first.version }
+            .thenBy { if(it.first.fileName.startsWith("Faro-")) 1 else 0 }.thenBy { it.second })?.first
     }
     fun check(installedVersion:String):AppUpdate? {
         val connection=URL(API_URL).openConnection() as HttpURLConnection

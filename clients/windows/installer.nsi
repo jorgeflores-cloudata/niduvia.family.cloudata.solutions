@@ -32,7 +32,7 @@ Var WelcomeTitle
 Var WelcomeText
 Var WelcomeAction
 Name "${APP_NAME} ${PRODUCT_VERSION}"
-OutFile "${OUTPUT_DIR}\Niduvia-Setup-${PRODUCT_VERSION}-win-x64.exe"
+OutFile "${OUTPUT_DIR}\Faro-Setup-${PRODUCT_VERSION}-win-x64.exe"
 InstallDir "$PROGRAMFILES64\Cloudata\Niduvia"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma

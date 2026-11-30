@@ -4,7 +4,7 @@ El despliegue utiliza Python 3.11+, PostgreSQL local y Nginx existentes. Mantien
 
 ## Recursos propios
 
-- Código versionado: `/opt/niduvia/releases/1.0.3`.
+- Código versionado: `/opt/niduvia/releases/1.0.4`.
 - Enlace de versión activa: `/opt/niduvia/current`.
 - Servicio: `niduvia.service`, usuario del sistema `niduvia`, puerto local `8041`.
 - Configuración secreta: `/etc/niduvia/niduvia.env`, permisos `0640`.

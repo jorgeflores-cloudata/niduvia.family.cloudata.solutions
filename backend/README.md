@@ -1,4 +1,4 @@
-# Faro de Cloudata server 1.0.3
+# Faro de Cloudata server 1.0.4
 
 Python 3.11 or later, FastAPI and PostgreSQL. The parent API and device API are independent of every other Cloudata product. Routes start at `/niduvia/api`; the web entry point is `/niduvia/`.
 
@@ -36,7 +36,7 @@ Serve TLS at Nginx and proxy `/niduvia/` unchanged to the loopback service; do n
 
 ## Downloads
 
-`NIDUVIA_DOWNLOADS_DIR/manifest.json` contains `{"artifacts":[{"filename":"Niduvia-1.0.0-windows-x64.exe","platform":"windows","version":"1.0.0","sha256":"...","signed":false}]}`. Downloads appear only when a matching file exists with a matching SHA-256 hash. The API does not manufacture links to missing installers. Access requires a parent session. Store signing keys outside the repository.
+`NIDUVIA_DOWNLOADS_DIR/manifest.json` contains `{"artifacts":[{"filename":"Faro-Setup-1.0.4-win-x64.exe","platform":"windows","version":"1.0.4","sha256":"...","signed":false}]}`. Downloads appear only when a matching file exists with a matching SHA-256 hash. The API does not manufacture links to missing installers. Access requires a parent session. Store signing keys outside the repository.
 
 ## Development and verification
 

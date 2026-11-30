@@ -31,7 +31,7 @@ if (-not $SkipInstaller) {
     }
     & $MakeNsis /INPUTCHARSET UTF8 "/DAPP_SOURCE=$publishDir" "/DOUTPUT_DIR=$outDir" "/DPRODUCT_VERSION=$version" (Join-Path $PSScriptRoot 'installer.nsi')
     if ($LASTEXITCODE -ne 0) { throw 'Installer packaging failed.' }
-    $filename = "Niduvia-Setup-$version-win-x64.exe"
+    $filename = "Faro-Setup-$version-win-x64.exe"
     $setup = Join-Path $outDir $filename
     $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $filename" | Set-Content -LiteralPath (Join-Path $outDir 'SHA256SUMS.txt') -Encoding ascii

@@ -13,11 +13,11 @@ public static class HostsDocument
         foreach(var line in Lines(input))
         {
             var marker=line.TrimEnd('\r','\n');
-            if(marker==Begin){if(owned)throw new InvalidDataException("Bloque NIDUVIA anidado; no se modificó hosts.");owned=true;continue;}
-            if(marker==End){if(!owned)throw new InvalidDataException("Marcador NIDUVIA sin inicio; no se modificó hosts.");owned=false;continue;}
+            if(marker==Begin){if(owned)throw new InvalidDataException("Bloque de Faro anidado; no se modificó hosts.");owned=true;continue;}
+            if(marker==End){if(!owned)throw new InvalidDataException("Marcador de Faro sin inicio; no se modificó hosts.");owned=false;continue;}
             if(!owned)output.Append(line);
         }
-        if(owned)throw new InvalidDataException("Bloque NIDUVIA incompleto; no se modificó hosts.");
+        if(owned)throw new InvalidDataException("Bloque de Faro incompleto; no se modificó hosts.");
         return output.ToString();
     }
     public static byte[] Replace(byte[] original,IEnumerable<string> rules,bool enabled)

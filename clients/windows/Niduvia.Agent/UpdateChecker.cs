@@ -6,7 +6,7 @@ namespace Niduvia.Agent;
 
 internal sealed record AvailableUpdate(Version Version,bool IsPrerelease)
 {
-    internal string AssetName=>$"Niduvia-Setup-{Version}-win-x64.exe";
+    internal string AssetName=>$"Faro-Setup-{Version}-win-x64.exe";
     internal Uri DownloadUri=>new($"https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases/download/v{Version}/{AssetName}");
 }
 
@@ -25,7 +25,7 @@ internal static partial class UpdateChecker
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
         cancellationToken=deadline.Token;
         using var request=new HttpRequestMessage(HttpMethod.Get,ReleasesEndpoint);
-        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Niduvia",currentVersion.ToString()));
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Faro",currentVersion.ToString()));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -54,7 +54,7 @@ internal static partial class UpdateChecker
             var match=ReleaseTag().Match(tag.GetString()!);
             if(!match.Success||!Version.TryParse(match.Groups[1].Value,out var version)||version<=currentVersion||
                 (latest!=null&&version<=latest.Version))continue;
-            var expected=$"Niduvia-Setup-{version}-win-x64.exe";
+            var expected=$"Faro-Setup-{version}-win-x64.exe";
             if(!release.TryGetProperty("assets",out var assets)||assets.ValueKind!=JsonValueKind.Array||
                 !assets.EnumerateArray().Any(asset=>asset.ValueKind==JsonValueKind.Object&&
                     asset.TryGetProperty("name",out var name)&&name.ValueKind==JsonValueKind.String&&name.GetString()==expected&&

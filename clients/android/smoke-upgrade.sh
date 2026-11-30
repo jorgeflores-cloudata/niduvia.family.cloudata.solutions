@@ -4,7 +4,7 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == "true" ]] || { echo 'Refusing: this test is for disposable GitHub Actions runners only.' >&2; exit 2; }
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 package='com.cloudata.niduvia.debug'
-baseline='86eaa78b5881de112c68aa86ed8254f7b47d00ee'
+baseline='6f38ba650f041a55e368cb414a6abc4a609d6ad3'
 mapfile -t devices < <(adb devices | awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" {print $1}')
 [[ ${#devices[@]} == 1 ]] || { echo 'Exactly one running emulator is required.' >&2; exit 2; }
 serial="${devices[0]}"
@@ -28,7 +28,7 @@ old_cert="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' <<< "$old_sign
 new_cert="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' <<< "$new_signature")"
 [[ -n "$old_cert" && "$old_cert" == "$new_cert" ]] || { echo 'Signing certificates differ.' >&2; exit 1; }
 old_badging="$("$sdk/build-tools/35.0.0/aapt2" dump badging "$old")"
-[[ "$old_badging" == *"versionName='1.0.1'"* ]]
+[[ "$old_badging" == *"versionName='1.0.2'"* ]]
 adb -s "$serial" install -r "$old"
 marker="niduvia-upgrade-${RANDOM}-$(date +%s)"
 adb -s "$serial" shell "run-as $package sh -c 'mkdir -p files; printf %s $marker > files/niduvia-upgrade-smoke'"
@@ -44,4 +44,4 @@ installed_info="$(adb -s "$serial" shell dumpsys package "$package")"
 installed_version="$(sed -n 's/^[[:space:]]*versionName=\([^[:space:]]*\).*/\1/p' <<< "$installed_info" | tr -d '\r')"
 [[ "$installed_version" == "$version" ]]
 mkdir -p "$root/clients/android/app/build/reports"
-printf 'Baseline: 1.0.1\nUpdated: %s\nCertificate SHA256: %s\nPackage: %s\nMarker retained: yes\n' "$version" "$new_cert" "$package" | tee "$root/clients/android/app/build/reports/upgrade-smoke.txt"
+printf 'Baseline: 1.0.2\nUpdated: %s\nCertificate SHA256: %s\nPackage: %s\nMarker retained: yes\n' "$version" "$new_cert" "$package" | tee "$root/clients/android/app/build/reports/upgrade-smoke.txt"

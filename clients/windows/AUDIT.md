@@ -1,4 +1,4 @@
-# Auditoría funcional Windows 1.0.2
+# Auditoría funcional Windows 1.0.4
 
 La revisión compara el contrato de API con el cliente, sus estados locales y la integración con Windows. Las pruebas de lógica y transporte usan un servidor HTTP simulado y archivos temporales; no instalan el agente, no crean servicios y no cambian el archivo hosts del equipo de desarrollo.
 
@@ -6,6 +6,7 @@ La revisión compara el contrato de API con el cliente, sus estados locales y la
 
 | Flujo | Resultado y corrección | Verificación |
 | --- | --- | --- |
+| Distribución Faro | Instalador con nombre Faro-Setup; producto y descripción Faro de Cloudata. Se conserva la identidad interna para actualizar encima de instalaciones anteriores. El buscador de nuevas versiones utiliza los assets Faro. | Pruebas del selector de releases; smoke de instalación, íconos y actualización desde el instalador 1.0.3 con SHA256 conocido. |
 | Instalación y arranque SCM | El instalador utiliza las funciones nativas de Windows para registrar el servicio, sin el escapado de `sc.exe` que produjo el error 1639. | A cargo del smoke test en una VM Windows de CI. |
 | Parada y apagado | Se cancela el trabajo, se espera a tareas de sincronización/canal y se retiran reglas propias. Una preparación DNS cancelada no puede escribir hosts después. | Prueba de cancelación antes y durante preparación de reglas; queda la prueba de apagado físico. |
 | Desinstalación | Cierre UI, limpieza hosts y borrado de estado son pasos independientes. Los fallos devuelven código distinto de cero; el cierre de procesos espera su terminación. | Prueba de fallo de limpieza hosts con borrado de estado independiente; smoke test de desinstalación en CI. |
@@ -27,7 +28,7 @@ La revisión compara el contrato de API con el cliente, sus estados locales y la
 
 - Windows no ofrece GPS ni geofencing en este cliente. Esas funciones corresponden al cliente Android.
 - Hosts no inspecciona HTTPS, no clasifica toda la web y no evita todas las VPN, proxies, navegadores con DNS propio o accesos por IP. No produce un historial completo de navegación.
-- Las cuentas administradoras pueden aplicar reglas de NIDUVIA y conservan la capacidad de modificar o desinstalar el aplicativo.
+- Las cuentas administradoras pueden aplicar reglas de Faro de Cloudata y conservan la capacidad de modificar o desinstalar el aplicativo.
 - El instalador del piloto no tiene firma Authenticode. La firma y las pruebas físicas en varias versiones de Windows siguen siendo necesarias antes de ofrecer una garantía comercial.
 - Las pruebas de CI sin vinculación verifican instalación, arranque, IPC y retirada del servicio. No sustituyen comprobar límites y permisos con una sesión infantil real.
 

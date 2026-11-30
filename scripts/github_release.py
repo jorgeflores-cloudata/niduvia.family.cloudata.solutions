@@ -13,11 +13,12 @@ import urllib.parse
 import urllib.request
 
 REPOSITORY = "jorgeflores-cloudata/niduvia.family.cloudata.solutions"
+VERSION_FILE = Path(__file__).resolve().parents[1] / "VERSION"
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--tag", default="v1.0.0")
+    parser.add_argument("--tag", default=f"v{VERSION_FILE.read_text(encoding='utf-8').strip()}")
     parser.add_argument("--name")
     parser.add_argument("--body-file", type=Path, required=True)
     parser.add_argument("files", type=Path, nargs="+")
@@ -30,7 +31,7 @@ def main():
         raise SystemExit("GitHub authentication is required; no credentials were printed.")
 
     def call(url, method="GET", data=None, binary=False):
-        headers = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Niduvia-release"}
+        headers = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Faro-release"}
         if data is not None:
             headers["Content-Type"] = "application/octet-stream" if binary else "application/json"
             if not binary:
@@ -46,7 +47,7 @@ def main():
     root = f"https://api.github.com/repos/{REPOSITORY}"
     release = call(root + "/releases/tags/" + urllib.parse.quote(args.tag))
     if release is None:
-        name = args.name or f"NIDUVIA {args.tag.removeprefix('v')} · piloto familiar"
+        name = args.name or f"Faro de Cloudata {args.tag.removeprefix('v')} · piloto familiar"
         release = call(root + "/releases", "POST", {"tag_name": args.tag, "target_commitish": "main", "name": name, "body": args.body_file.read_text(encoding="utf-8"), "draft": False, "prerelease": True})
     existing = {a["name"]: a for a in release.get("assets", [])}
     for path in args.files:

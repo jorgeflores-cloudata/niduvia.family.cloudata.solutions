@@ -22,10 +22,10 @@ try {
     New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
     if ($Variant -eq 'Debug') {
         $source = Join-Path $PSScriptRoot 'app\build\outputs\apk\debug\app-debug.apk'
-        $target = Join-Path $artifacts "Niduvia-$appVersion-android-pilot.apk"
+        $target = Join-Path $artifacts "Faro-$appVersion-android-pilot.apk"
     } else {
         $source = Join-Path $PSScriptRoot 'app\build\outputs\apk\release\app-release-unsigned.apk'
-        $target = Join-Path $artifacts "Niduvia-$appVersion-android-unsigned.apk"
+        $target = Join-Path $artifacts "Faro-$appVersion-android-unsigned.apk"
     }
     Copy-Item -LiteralPath $source -Destination $target -Force
     $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()

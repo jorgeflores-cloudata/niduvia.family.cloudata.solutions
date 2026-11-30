@@ -17,9 +17,9 @@ def test_all_parent_collections_require_session(client):
     for path in ("/dashboard","/devices","/children","/alerts","/geofences","/requests","/reports","/downloads","/auth/me"):
         assert client.get(API+path).status_code==401,path
     config=client.get(API+"/config").json()
-    assert config["version"]=="1.0.3"
+    assert config["version"]=="1.0.4"
     assert config.keys()=={"version","signup_enabled","setup_required","categories","base_path"}
-    assert client.get("/healthz").json()=={"status":"ok","version":"1.0.3"}
+    assert client.get("/healthz").json()=={"status":"ok","version":"1.0.4"}
 
 
 def test_dashboard_request_deny_and_alert_read(client):

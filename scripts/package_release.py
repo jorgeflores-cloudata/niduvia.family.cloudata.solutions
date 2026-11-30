@@ -33,7 +33,16 @@ def main():
             version = match.group()
         if not re.fullmatch(r"\d+\.\d+\.\d+", version) or (match and match.group() != version):
             parser.error(f"Version does not match {path.name}")
-        destination = target / path.name
+        if platform == "windows":
+            suffix = ".exe"
+            filename = f"Faro-Setup-{version}-win-x64{suffix}"
+        else:
+            suffix = ".apk"
+            variant = "pilot" if signed else "unsigned"
+            filename = f"Faro-{version}-android-{variant}{suffix}"
+        if path.suffix.lower() != suffix:
+            parser.error(f"Expected {suffix} for {platform}: {path.name}")
+        destination = target / filename
         if destination.resolve() != path.resolve():
             shutil.copy2(path, destination)
         with destination.open("rb") as source:

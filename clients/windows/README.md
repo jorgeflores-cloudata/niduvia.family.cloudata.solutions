@@ -1,19 +1,21 @@
 # Faro de Cloudata para Windows 11
 
-Cliente nativo 1.0.3, C# y .NET 10. La interfaz muestra la marca **FARO** y el nombre **Faro de Cloudata**, con el azul `#3157d5` de Cloudata. El instalador incluye el runtime y no requiere instalar .NET en el equipo familiar.
+Cliente nativo 1.0.4, C# y .NET 10. La interfaz muestra la marca **FARO** y el nombre **Faro de Cloudata**, con el azul `#3157d5` de Cloudata. El instalador incluye el runtime y no requiere instalar .NET en el equipo familiar.
 
-La actualización desde Niduvia conserva el vínculo y las reglas. Para mantener esa compatibilidad, el ejecutable, el identificador del servicio, la carpeta de datos, las rutas del panel y los archivos descargables mantienen sus nombres técnicos anteriores.
+La actualización desde Niduvia conserva el vínculo y las reglas. El instalador descargable se llama **Faro-Setup-1.0.4-win-x64.exe**. Para mantener la compatibilidad con instalaciones existentes, el ejecutable interno, el identificador del servicio, la carpeta de datos y las rutas del panel conservan sus nombres técnicos anteriores.
 
 ## Instalar y vincular
 
 1. Iniciar sesión una vez con la cuenta Windows del menor, estándar o administradora, para que aparezca en el asistente.
-2. Ejecutar `Niduvia-Setup-1.0.3-win-x64.exe` con permisos de administrador. Si Faro de Cloudata o la versión anterior de Niduvia ya está instalado, pulsa **Actualizar** para conservar el vínculo y la configuración. Si el instalador 1.0.0 se detuvo con el código 1639, cierra esa ventana y ejecuta el nuevo instalador encima de la instalación parcial.
+2. Ejecutar `Faro-Setup-1.0.4-win-x64.exe` con permisos de administrador. Si Faro de Cloudata o la versión anterior de Niduvia ya está instalado, pulsa **Actualizar** para conservar el vínculo y la configuración. Si el instalador 1.0.0 se detuvo con el código 1639, cierra esa ventana y ejecuta el nuevo instalador encima de la instalación parcial.
 3. En `https://family.cloudata.solutions/niduvia`, crear el perfil del menor y obtener un código para Windows.
 4. En el asistente, seleccionar expresamente la cuenta Windows del menor, confirmar la elección e introducir el código. Si acabas de crear la cuenta, pulsa **Actualizar cuentas y estado**.
 
 5. Iniciar sesión en la cuenta del menor. Aparecerá el icono de Faro de Cloudata con el tiempo disponible y la opción de solicitar tiempo adicional.
 
 En **Configurar Faro de Cloudata**, usa **Buscar actualizaciones** para consultar y abrir la descarga oficial de una versión nueva. Windows solicita permisos de administrador al ejecutar el instalador.
+
+Si tienes instalada la versión 1.0.3 o anterior, descarga una vez `Faro-Setup-1.0.4-win-x64.exe` desde el panel familiar o la [publicación oficial](https://github.com/jorgeflores-cloudata/niduvia.family.cloudata.solutions/releases). El buscador anterior reconocía únicamente el nombre histórico del instalador. Desde 1.0.4, **Buscar actualizaciones** reconoce los instaladores Faro; no se publican copias con el nombre anterior.
 
 El panel muestra última conexión, permisos e identificación de la versión aplicada. Un cambio guardado en el panel puede tardar hasta aproximadamente 25 segundos en sincronizarse; sin Internet se mantienen las últimas reglas locales.
 
@@ -53,7 +55,7 @@ En Windows, desde la raíz del repositorio:
 
 Las herramientas se descargan en `.tools`, ignorado por Git. El archivo NSIS se valida contra su SHA256 publicado antes de ejecutarlo. También se pueden suministrar `-Dotnet` y `-MakeNsis` a `build.ps1` si ya se dispone de las herramientas.
 
-La compilación ejecuta pruebas de vinculación de administradores, consultas de actualización, límites, horarios y recuperación de la cola. Produce `artifacts/windows/Niduvia-Setup-1.0.3-win-x64.exe`, `SHA256SUMS.txt` y `artifact.json`. GitHub Actions verifica la instalación, el arranque, el ícono, la actualización con configuración conservada y la desinstalación en un Windows de ensayo.
+La compilación ejecuta pruebas de vinculación de administradores, consultas de actualización, límites, horarios y recuperación de la cola. Produce `artifacts/windows/Faro-Setup-1.0.4-win-x64.exe`, `SHA256SUMS.txt` y `artifact.json`. GitHub Actions verifica el nombre Faro, el arranque, el ícono, la actualización desde 1.0.3 con configuración conservada y la desinstalación en un Windows de ensayo. El instalador histórico se descarga únicamente como base de esa prueba, validando su SHA256; no se redistribuye con la nueva versión.
 
 Para comprobar la comunicación con un servicio ya instalado sin abrir el asistente, ejecutar `Niduvia.exe --diagnostics` desde una consola administradora. Devuelve un estado JSON sin credenciales y un código de salida 0 si el servicio responde, 1 si falla. La [matriz de auditoría](AUDIT.md) separa las pruebas automatizadas de las verificaciones pendientes en equipos familiares.
 

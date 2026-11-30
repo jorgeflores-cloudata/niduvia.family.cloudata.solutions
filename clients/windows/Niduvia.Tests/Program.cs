@@ -204,7 +204,7 @@ using(var pendingService=new ProtectionService(pendingState,rejectedClient,_=>{}
 }
 await UpdateCheckerTests.Run(Check);
 NativeOwnershipTests.Run(Check);
-Console.WriteLine($"NIDUVIA policy tests: {count} passed.");
+Console.WriteLine($"Faro policy tests: {count} passed.");
 
 sealed class TestHandler(Func<HttpRequestMessage,CancellationToken,Task<HttpResponseMessage>> action):HttpMessageHandler
 {
